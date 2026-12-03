@@ -89,6 +89,13 @@ test('Admin mempertahankan empat pintasan utama di bar bawah', () => {
   )
 })
 
+test('CS mendapat pintasan Laporan di navigasi mobile', () => {
+  assert.ok(
+    getMobilePrimaryLinks('CS').some((item) => item.key === 'cs-report'),
+    'CS report must remain reachable from the mobile navigation',
+  )
+})
+
 test('Beranda menyertakan Daily Activity sesuai jabatan dan sub divisi', () => {
   assert.ok(getMobileShortcuts('OPERASIONAL', 'Manager').some((item) => item.key === 'daily-activity'))
   assert.ok(getMobileShortcuts('GENERAL_AFFAIR', null, 'Legal').some((item) => item.key === 'daily-activity'))

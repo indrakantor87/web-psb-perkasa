@@ -11,6 +11,7 @@ import { cache } from '@/lib/cache'
 import { jakartaMonthRange, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
 import { ensureOdpTable } from '@/lib/odp-init'
 import { ensureIsolationColumnsOnce } from '@/lib/isolation-schema'
+import { ensureCsDailyReportTableOnce } from '@/lib/cs-daily-report-schema'
 import { getMarketingNameMap, marketingNameKey, normalizeMarketingName, toDashboardMarketingLabel } from '@/lib/marketing-users'
 import { rankActiveMarketingCustomers } from '@/lib/marketing-dashboard'
 import {
@@ -21,6 +22,7 @@ import {
   normalizeRole,
 } from '@/lib/access'
 import { getAllDailyActivityDivisions, getDailyActivitySubdivisions, normalizeDailyActivitySubdivision } from '@/lib/daily-activity-org'
+import type { CsStats } from '@/components/CsDashboard'
 
 export const dynamic = 'force-dynamic'
 
@@ -112,6 +114,7 @@ type DashboardPayload = {
   focusedDivisionKpis: DashboardKpiCard[]
   hrStats?: HrDashboardStats
   gaDailyActivityStats?: GaDailyActivityStats
+  csStats?: CsStats
 }
 
 function aggregateMarketingRows<T extends { name: string }>(
@@ -157,6 +160,7 @@ function createEmptyDashboardPayload(): DashboardPayload {
     focusedDivisionKpis: [],
     hrStats: undefined,
     gaDailyActivityStats: undefined,
+    csStats: undefined,
     divisionSummary: [
       {
         code: 'PENJUALAN',
@@ -361,6 +365,7 @@ export default async function DashboardPage({
         selectedDivision={selectedDivision}
         hrStats={payload.hrStats}
         gaDailyActivityStats={payload.gaDailyActivityStats}
+        csStats={payload.csStats}
       />
     </div>
   )
@@ -1288,6 +1293,161 @@ export default async function DashboardPage({
       }
     }
 
+    const isCsFocus = selectedDivision === 'CS_ADMIN'
+    let csStats: CsStats | undefined = undefined
+
+    if (isCsFocus) {
+      try {
+        await ensureCsDailyReportTableOnce().catch(() => {})
+        const now = jakartaNow()
+        const trendStart = new Date(now)
+        trendStart.setDate(trendStart.getDate() - 90)
+        const prevStart = new Date(startDate)
+        prevStart.setMonth(prevStart.getMonth() - 1)
+        const prevEnd = startDate
+
+        const [
+          dismantleCountRows,
+          chatCount,
+          prevPsbCount,
+          prevAntrianCount,
+          prevDismantleRows,
+          prevChatCount,
+          csCategoryRows,
+          psbTrendRows,
+          dismantleTrendRows,
+          chatTrendRows,
+          recentTickets,
+          recentTt,
+        ] = await Promise.all([
+          prisma.$queryRaw<Array<{ count: number }>>(PrismaSql.sql`
+            SELECT COUNT(*)::int AS count
+            FROM "DismantleTickets"
+            WHERE COALESCE("status", 'OPEN') = 'OPEN'
+          `).catch(() => [{ count: 0 }]),
+          prisma.troubleTicket.count({ where: { openedAt: { gte: startDate, lt: endDate } } }).catch(() => 0),
+          prisma.ticket.count({ where: { OR: [{ installedDate: { gte: prevStart, lt: prevEnd } }, { installedDate: null, status: { in: openStatuses }, requestDate: { lt: prevEnd } }] } }).catch(() => 0),
+          prisma.ticket.count({ where: { status: { in: openStatuses }, requestDate: { lt: prevEnd } } }).catch(() => 0),
+          prisma.$queryRaw<Array<{ count: number }>>(PrismaSql.sql`
+            SELECT (
+              (SELECT COUNT(*) FROM "DismantleTickets"
+                WHERE COALESCE("status", 'OPEN') = 'OPEN' AND "createdAt" < ${prevEnd})
+              + (SELECT COUNT(*) FROM "DismantleHistory" WHERE "closedAt" >= ${prevEnd})
+            )::int AS count
+          `).catch(() => [{ count: 0 }]),
+          prisma.troubleTicket.count({ where: { openedAt: { gte: prevStart, lt: prevEnd } } }).catch(() => 0),
+          prisma.$queryRaw<Array<{ paymentLink: number; productInquiry: number; passwordChange: number; issue: number; dataChange: number }>>(PrismaSql.sql`
+            SELECT COALESCE(SUM("paymentLink"),0)::int AS "paymentLink",
+                   COALESCE(SUM("productInquiry"),0)::int AS "productInquiry",
+                   COALESCE(SUM("passwordChange"),0)::int AS "passwordChange",
+                   COALESCE(SUM("issue"),0)::int AS "issue",
+                   COALESCE(SUM("dataChange"),0)::int AS "dataChange"
+            FROM "CsDailyReport"
+            WHERE "date" >= ${startDate} AND "date" < ${endDate}
+          `).catch(() => []),
+          prisma.$queryRaw<Array<{ d: Date; count: number }>>(PrismaSql.sql`
+            SELECT date_trunc('day', "installedDate")::date AS d, COUNT(*)::int AS count
+            FROM "Ticket"
+            WHERE "installedDate" >= ${trendStart} AND "installedDate" <= ${now}
+            GROUP BY 1 ORDER BY 1 ASC
+          `).catch(() => []),
+          prisma.$queryRaw<Array<{ d: Date; count: number }>>(PrismaSql.sql`
+            SELECT d, COUNT(*)::int AS count FROM (
+              SELECT date_trunc('day', "isolationDate")::date AS d
+              FROM "DismantleTickets"
+              WHERE "isolationDate" >= ${trendStart} AND "isolationDate" <= ${now}
+              UNION ALL
+              SELECT date_trunc('day', "isolationDate")::date AS d
+              FROM "DismantleHistory"
+              WHERE "isolationDate" >= ${trendStart} AND "isolationDate" <= ${now}
+            ) t
+            GROUP BY d ORDER BY d ASC
+          `).catch(() => []),
+          prisma.$queryRaw<Array<{ d: Date; count: number }>>(PrismaSql.sql`
+            SELECT date_trunc('day', "openedAt")::date AS d, COUNT(*)::int AS count
+            FROM "TroubleTicket"
+            WHERE "openedAt" >= ${trendStart} AND "openedAt" <= ${now}
+            GROUP BY 1 ORDER BY 1 ASC
+          `).catch(() => []),
+          prisma.ticket.findMany({ orderBy: { requestDate: 'desc' }, take: 5, select: { id: true, customerName: true, requestDate: true, status: true } }).catch(() => []),
+          prisma.troubleTicket.findMany({ orderBy: { openedAt: 'desc' }, take: 5, select: { ticketCode: true, customerName: true, openedAt: true, type: true } }).catch(() => []),
+        ])
+
+        const currentPsb = statusCounts.total
+        const currentAntrian = statusCounts.open + statusCounts.on_progress
+        const dismantleCount = Number(dismantleCountRows[0]?.count ?? 0)
+        const prevDismantleCount = Number(prevDismantleRows[0]?.count ?? 0)
+        const pct = (cur: number, prev: number) => (prev > 0 ? ((cur - prev) / prev) * 100 : 0)
+
+        const psbMap = new Map(psbTrendRows.map((r) => [r.d.toISOString().slice(0, 10), Number(r.count || 0)]))
+        const dismantleMap = new Map(dismantleTrendRows.map((r) => [r.d.toISOString().slice(0, 10), Number(r.count || 0)]))
+        const chatMap = new Map(chatTrendRows.map((r) => [r.d.toISOString().slice(0, 10), Number(r.count || 0)]))
+
+        const activityTrend: Array<{ label: string; chat: number; psb: number; dismantle: number }> = []
+        for (let i = 89; i >= 0; i--) {
+          const d = new Date(now)
+          d.setDate(d.getDate() - i)
+          const key = d.toISOString().slice(0, 10)
+          activityTrend.push({
+            label: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`,
+            chat: chatMap.get(key) || 0,
+            psb: psbMap.get(key) || 0,
+            dismantle: dismantleMap.get(key) || 0,
+          })
+        }
+
+        const categoryColors = ['#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#ef4444', '#06b6d4', '#8b5cf6']
+        const catRow = csCategoryRows[0]
+        const problemCategories = [
+          { name: 'Link Pembayaran', value: Number(catRow?.paymentLink || 0) },
+          { name: 'Tanya Produk / Pemasangan', value: Number(catRow?.productInquiry || 0) },
+          { name: 'Ganti Password', value: Number(catRow?.passwordChange || 0) },
+          { name: 'Kendala', value: Number(catRow?.issue || 0) },
+          { name: 'Rubah Data', value: Number(catRow?.dataChange || 0) },
+        ]
+          .filter((c) => c.value > 0)
+          .map((c, i) => ({ ...c, color: categoryColors[i % categoryColors.length] }))
+
+        const workStatus = [
+          { label: 'PSB Baru', count: statusCounts.open, color: '#3b82f6' },
+          { label: 'Dalam Proses', count: statusCounts.on_progress, color: '#10b981' },
+          { label: 'Selesai', count: statusCounts.close, color: '#a855f7' },
+        ].map((s) => ({ ...s, percent: currentPsb > 0 ? (s.count / currentPsb) * 100 : 0 }))
+
+        const allRecent = [
+          ...recentTickets.map((t) => ({ at: t.requestDate ?? new Date(0), text: `PSB #${t.id}: ${t.customerName || '-'} (${t.status})`, color: '#3b82f6' })),
+          ...recentTt.map((t) => ({ at: t.openedAt, text: `Chat ${t.ticketCode || t.type || '-'}: ${t.customerName || '-'}`, color: '#f59e0b' })),
+        ]
+          .sort((a, b) => b.at.getTime() - a.at.getTime())
+          .slice(0, 5)
+          .map((a) => {
+            const hh = String(a.at.getHours()).padStart(2, '0')
+            const mm = String(a.at.getMinutes()).padStart(2, '0')
+            return { time: `${hh}:${mm}`, text: a.text, color: a.color }
+          })
+
+        csStats = {
+          totalPsb: currentPsb,
+          antrianPemasangan: currentAntrian,
+          totalDismantle: dismantleCount,
+          chatPelanggan: chatCount,
+          deltas: {
+            psb: pct(currentPsb, prevPsbCount),
+            antrian: pct(currentAntrian, prevAntrianCount),
+            dismantle: pct(dismantleCount, prevDismantleCount),
+            chat: pct(chatCount, prevChatCount),
+          },
+          activityTrend,
+          problemCategories,
+          workStatus,
+          recentActivities: allRecent,
+          periodLabel: `${startDate.getDate()} - ${endDate.getDate()} ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][startDate.getMonth()]} ${startDate.getFullYear()}`,
+        }
+      } catch {
+        csStats = undefined
+      }
+    }
+
     const payload: DashboardPayload = {
       packageData,
       marketingDataWithIsolir,
@@ -1305,6 +1465,7 @@ export default async function DashboardPage({
       divisionSummary,
       hrStats,
       gaDailyActivityStats,
+      csStats,
     }
 
     cache.set(cacheKey, payload, 120_000)

@@ -37,6 +37,7 @@ const menus = [
   'trouble-ticket',
   'content-calendar',
   'campaigns',
+  'cs-report',
   'hr',
   'settings',
 ] as const
@@ -137,6 +138,21 @@ test('MARKETING receives the assigned operational modules without Dashboard acce
     assert.equal(canMutateMenu('MARKETING', menu), false, `MARKETING must not mutate ${menu}`)
   }
   assert.equal(canMutateMenu('MARKETING', 'marketing-activities'), true)
+})
+
+test('CS roles can access and manage daily CS reports', () => {
+  for (const role of ['CS', 'ADMIN_CS']) {
+    assert.equal(canAccessMenu(role, 'cs-report'), true)
+    assert.equal(canMutateMenu(role, 'cs-report'), true)
+  }
+  for (const role of ['MARKETING', 'NOC', 'CREATOR_DIGITAL']) {
+    assert.equal(canAccessMenu(role, 'cs-report'), false)
+    assert.equal(canMutateMenu(role, 'cs-report'), false)
+  }
+  assert.equal(canAccessMenu('PRIORITY', 'cs-report'), true)
+  assert.equal(canMutateMenu('PRIORITY', 'cs-report'), false)
+  assert.equal(canAccessMenu('ADMIN', 'cs-report'), true)
+  assert.equal(canMutateMenu('ADMIN', 'cs-report'), true)
 })
 
 test('Manager Pemasaran dan Pelayanan mendapat dashboard khusus', () => {

@@ -14,6 +14,7 @@ export type AppMenuKey =
   | 'content-calendar'
   | 'campaigns'
   | 'laporan'
+  | 'cs-report'
   | 'hr'
   | 'settings'
 
@@ -215,6 +216,8 @@ export function getMenuDataDivision(menu: AppMenuKey, perspectiveDivision?: stri
     case 'campaigns':
     case 'laporan':
       return 'CREATOR_DIGITAL'
+    case 'cs-report':
+      return 'CS_ADMIN'
     default:
       return division
   }
@@ -248,6 +251,8 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return '/campaigns?division=CREATOR_DIGITAL'
     case 'laporan':
       return '/laporan?division=CREATOR_DIGITAL'
+    case 'cs-report':
+      return '/cs-report'
     case 'hr':
       return '/hr'
   }
@@ -335,6 +340,7 @@ function getAccessibleMenus(
       'content-calendar',
       'campaigns',
       'laporan',
+      'cs-report',
       'hr',
       'settings',
     ])
@@ -362,7 +368,7 @@ function getAccessibleMenus(
   } else if (roleUpper === 'MARKETING') {
     menus = menuSet(['input', 'list', 'marketing-activities', 'isolir', 'dismantle', 'odp', 'trouble-ticket', 'hr'])
   } else if (roleUpper === 'CS' || roleUpper === 'ADMIN_CS') {
-    menus = menuSet(['dashboard', 'input', 'list', 'isolir', 'dismantle', 'odp', 'trouble-ticket'])
+    menus = menuSet(['dashboard', 'input', 'list', 'isolir', 'dismantle', 'odp', 'trouble-ticket', 'cs-report'])
   } else if (roleUpper === 'NOC') {
     menus = menuSet(['dashboard', 'list', 'dismantle', 'odp', 'jalur', 'trouble-ticket'])
   } else if (roleUpper === 'CREATOR_DIGITAL') {
@@ -474,6 +480,8 @@ export function canMutateMenu(role: string | null | undefined, menu: AppMenuKey)
     case 'campaigns':
     case 'laporan':
       return roleUpper === 'CREATOR_DIGITAL'
+    case 'cs-report':
+      return roleUpper === 'CS' || roleUpper === 'ADMIN_CS'
     case 'hr':
       return roleUpper === 'HR'
     default:

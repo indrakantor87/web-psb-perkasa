@@ -16,6 +16,7 @@ Kategori perubahan:
 ## [Unreleased]
 
 ### Changed
+- Dashboard CS: grafik tren kini hanya merender rentang terpilih (7/30/90 hari), tanpa titik harian dan animasi yang tidak perlu; kartu KPI tidak dirender ulang saat rentang grafik berubah.
 - Aktivitas Marketing: Manager dan SPV Penjualan/Marketing (Pemasaran dan Pelayanan) kini dapat menambah, mengubah, dan menghapus laporan aktivitas marketing untuk semua user marketing, sama seperti Manager Pemasaran & Pelayanan.
 - Aktivitas Marketing: field "Nama Marketing" untuk Manager/SPV/Admin diubah dari dropdown menjadi input autocomplete yang menampilkan rekomendasi nama marketing dari user yang ada, serta tetap mengizinkan input manual jika nama belum ada di sistem. Marketing biasa tetap otomatis terisi nama user yang login.
 - Peta Jalur: semua marker (ODC, ODP, Splice) diganti dari ikon gambar KMZ menjadi `CircleMarker` canvas agar ringan seperti peta ODP.
@@ -23,6 +24,7 @@ Kategori perubahan:
 - Peta Jalur: tooltip jalur tidak lagi permanen (hanya muncul saat hover) untuk mengurangi beban DOM.
 
 ### Added
+- Modul **Laporan Monitoring Harian CS** (`/cs-report`) untuk role CS dan Admin CS, serta akses baca untuk Admin/Developer/Priority: tabel monitoring komunikasi, kategori chat, status tiket Dismantle/PSB, persentase kelengkapan data, keterangan, CRUD, filter bulanan, dan import/export Excel.
 - Modul **Laporan Creator Digital** (`/laporan`) untuk role `CREATOR_DIGITAL` (dan ADMIN/DEVELOPER): tabel rekap harian performa konten dengan kolom Minggu, Hari, Tanggal, Rating Google Maps, Followers Instagram, Poster (Produksi/Posting), Video (Produksi/Posting), Konten Performa Tinggi (IG/TikTok), Message (IG/Google Review), Kendala (Teknis/Non-Teknis), dan Keterangan. Dilengkapi CRUD, import Excel, dan export Excel.
 - Dashboard GM/Priority: tabel Kinerja Marketing tampil di bawah grafik Data Isolir Harian dan Dismantle Harian, dengan ringkasan status, progres target close, serta jumlah isolir.
 - Dashboard GM/Priority: filter bulan dan tahun; KPI, grafik, kinerja divisi, availability, serta rata-rata kehadiran mengikuti periode pilihan dan delta membandingkan bulan yang sama tahun sebelumnya.
@@ -42,6 +44,7 @@ Kategori perubahan:
 - Role Priority (GM/Direktur): menu **Pengaturan** kini hanya menampilkan kontrol personalisasi **Text Size** dan **Theme**; seluruh tautan pengaturan operasional (Penjualan, Admin & Sistem, NOC) disembunyikan di header desktop, sidebar, dan navigasi mobile.
 
 ### Fixed
+- Dashboard: peta GM hanya dimuat di browser agar impor Leaflet tidak menyebabkan `window is not defined` saat server merender Beranda.
 - Dashboard GM/Priority: tambahkan grafik batang gabungan pelanggan, pelanggan aktif, dan isolir ke tampilan utama; label angka dan seluruh panel mengikuti warna tema terang/gelap.
 - Role Priority: tegakkan mode baca-saja pada endpoint mutasi API dan nonaktifkan perubahan foto profil.
 

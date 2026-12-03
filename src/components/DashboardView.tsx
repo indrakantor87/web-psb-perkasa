@@ -22,6 +22,7 @@ import { GmDailyReportDashboard } from '@/components/GmDailyReportDashboard'
 import { GmExecutiveDashboard } from '@/components/GmExecutiveDashboard'
 import { FinanceDashboard } from '@/components/FinanceDashboard'
 import { MarketingServiceManagerDashboard } from '@/components/MarketingServiceManagerDashboard'
+import { CsDashboard, type CsStats } from '@/components/CsDashboard'
 import { chartAxisTick, chartCursorFill, chartTooltipStyle } from '@/components/ui/chart'
 
 type DivisionSummary = {
@@ -116,9 +117,10 @@ interface DashboardViewProps {
   selectedDivision?: DivisionFilter
   hrStats?: HrDashboardStats
   gaDailyActivityStats?: GaDailyActivityStats
+  csStats?: CsStats
 }
 
-export function DashboardView({ packageData, marketingData, monthlyData, yearTopPackages, yearMarketingMonthly, statusCounts, ticketingMonthRecap, troubleTicketClosedMonthly, troubleTicketProblemMonthly, initialPeriod, userRole, userName, userPosition, userSubdivision, userDivision, divisionSummary = [], focusedDivisionKpis = [], selectedDivision = 'ALL', hrStats, gaDailyActivityStats }: DashboardViewProps) {
+export function DashboardView({ packageData, marketingData, monthlyData, yearTopPackages, yearMarketingMonthly, statusCounts, ticketingMonthRecap, troubleTicketClosedMonthly, troubleTicketProblemMonthly, initialPeriod, userRole, userName, userPosition, userSubdivision, userDivision, divisionSummary = [], focusedDivisionKpis = [], selectedDivision = 'ALL', hrStats, gaDailyActivityStats, csStats }: DashboardViewProps) {
   const router = useRouter()
   const [isMobilePortrait, setIsMobilePortrait] = useState(false)
   const month = initialPeriod.month
@@ -292,6 +294,8 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
 
   const dashboardContent = (
     <div className="space-y-6 pb-10">
+      {isCsRole && csStats && <CsDashboard stats={csStats} />}
+
       {/* Header & Filter */}
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
@@ -368,7 +372,7 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
 
       {showGmDailyReport && <GmDailyReportDashboard canManage={isAdmin} />}
 
-      {!isSalesSupervisorDashboard && visibleDivisionSummary.length > 0 && (
+      {!isSalesSupervisorDashboard && !isCsRole && visibleDivisionSummary.length > 0 && (
         <div className="space-y-3">
           <SectionHeading
             title="Performa Divisi"
@@ -455,7 +459,7 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
         </div>
       )}
 
-      {!isSalesSupervisorDashboard && focusedDivision !== 'ALL' && focusedDivisionKpis.length > 0 && (
+      {!isSalesSupervisorDashboard && !isCsRole && focusedDivision !== 'ALL' && focusedDivisionKpis.length > 0 && (
         <div className="space-y-3">
           <SectionHeading title="KPI Divisi" description="KPI utama untuk periode bulanan yang sedang aktif." />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
