@@ -1,5 +1,6 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useGmDashboard } from './GmExecutiveDashboard/useGmDashboard'
 import { KpiCards } from './GmExecutiveDashboard/KpiCards'
 import {
@@ -10,9 +11,20 @@ import {
   IsolationLineChart,
   TotalCustomersLineChart,
 } from './GmExecutiveDashboard/Charts'
-import { NetworkSection } from './GmExecutiveDashboard/NetworkSection'
 import { ExecutiveSummary, HrSection, RisksTable } from './GmExecutiveDashboard/Panels'
 import { MarketingPerformanceTable } from './GmExecutiveDashboard/MarketingPerformanceTable'
+
+const NetworkSection = dynamic(
+  () => import('./GmExecutiveDashboard/NetworkSection').then((module) => module.NetworkSection),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex min-h-72 items-center justify-center rounded-xl border border-line bg-surface text-sm text-ink-muted">
+        Memuat peta jaringan...
+      </div>
+    ),
+  },
+)
 
 export function GmExecutiveDashboard() {
   const { year, setYear, month, setMonth, data, loading, error, years, months, refresh } = useGmDashboard()
