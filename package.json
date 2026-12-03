@@ -7,6 +7,7 @@
     "build": "prisma generate && next build --webpack",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test \"src/**/*.test.ts\"",
     "photo-retention:run": "node scripts/run-photo-retention.js",
     "social-ping:run": "node scripts/run-social-ping.js",
     "postinstall": "prisma generate",

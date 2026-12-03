@@ -196,6 +196,7 @@ function BAHeader({ error, onError }: { error: boolean; onError: () => void }) {
       {error ? (
         FALLBACK_HEADER
       ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- kop surat cetak berukuran tetap dengan fallback onError
         <img
           src="/ba-header.png"
           alt="Kop Perkasa Networks"
