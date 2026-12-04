@@ -294,6 +294,9 @@ model TroubleTicket {
   closeNotes   String?
   closePhotos  String[]
   closeBy      String?
+  redaman      Float?
+  closeLat     Float?
+  closeLng     Float?
   status       String   @default("OPEN")
   createdById  Int?
   createdBy    User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)

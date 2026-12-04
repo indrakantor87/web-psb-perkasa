@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { saveTicketPhotos } from '@/lib/trouble-ticket-photo-store'
 import { canMutateTroubleTicketRecords, isMarketingServiceManager, normalizeRole } from '@/lib/access'
+import { validateCloseMeasurements } from '@/lib/trouble-ticket-close-validation'
 
 export const runtime = 'nodejs'
 
@@ -49,6 +50,9 @@ async function ensureTroubleTicketTable() {
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "problemCategory" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionAction" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionActions" TEXT[];`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "redaman" DOUBLE PRECISION;`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeLat" DOUBLE PRECISION;`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeLng" DOUBLE PRECISION;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;`)
   await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "TroubleTicket_ticketCode_key" ON "TroubleTicket"("ticketCode");`)
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "TroubleTicket_status_idx" ON "TroubleTicket"("status");`)
@@ -156,6 +160,12 @@ export async function POST(
     if (resolutionActions.length === 0) return NextResponse.json({ error: 'Tindakan wajib dipilih minimal 1' }, { status: 400 })
     if (!closeNotes) return NextResponse.json({ error: 'Penanganan wajib diisi' }, { status: 400 })
     if (normalized.length === 0) return NextResponse.json({ error: 'Upload minimal 1 foto penanganan' }, { status: 400 })
+    const measurements = validateCloseMeasurements({
+      redaman: formData.get('redaman'),
+      closeLat: formData.get('closeLat'),
+      closeLng: formData.get('closeLng'),
+    })
+    if (!measurements.ok) return NextResponse.json({ error: measurements.error }, { status: 400 })
     await saveTicketPhotos(targetId, normalized)
 
     const closeBy = String(session.user.name ?? session.user.username ?? '').trim() || null
@@ -169,6 +179,9 @@ export async function POST(
            "closeBy" = $3,
            "resolutionActions" = $4,
            "resolutionAction" = $5,
+           "redaman" = $7,
+           "closeLat" = $8,
+           "closeLng" = $9,
            "updatedAt" = NOW()
        WHERE "id" = $1
          AND ($6::int IS NULL OR "createdById" = $6)
@@ -178,7 +191,10 @@ export async function POST(
       closeBy,
       resolutionActions.length ? resolutionActions : null,
       joinedResolution || null,
-      isMarketing ? session.user.id : null
+      isMarketing ? session.user.id : null,
+      measurements.value.redaman,
+      measurements.value.closeLat,
+      measurements.value.closeLng
     )
     if (!rows[0]) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     return NextResponse.json({ ok: true })

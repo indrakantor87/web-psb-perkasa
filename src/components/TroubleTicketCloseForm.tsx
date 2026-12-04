@@ -4,6 +4,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { clsx } from 'clsx'
 import NextImage from 'next/image'
+import {
+  REDAMAN_MAX_DBM,
+  REDAMAN_MIN_DBM,
+  parseLatitude,
+  parseLongitude,
+  parseRedamanDbm,
+} from '@/lib/trouble-ticket-close-validation'
 
 type TroubleTicketDetail = {
   id: number
@@ -131,6 +138,11 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
   const [resolutionOptions, setResolutionOptions] = useState<string[]>([...DEFAULT_RESOLUTION_ACTIONS])
   const [actionQuery, setActionQuery] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [redamanInput, setRedamanInput] = useState('')
+  const [lat, setLat] = useState('')
+  const [lng, setLng] = useState('')
+  const [geoStatus, setGeoStatus] = useState<'idle' | 'loading' | 'granted' | 'denied' | 'error' | 'unsupported'>('idle')
+  const [geoError, setGeoError] = useState('')
 
   const filePreviews = useMemo(
     () =>
@@ -245,6 +257,34 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
     setFiles((prev) => prev.filter((_, i) => i !== idx))
   }
 
+  const captureLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoStatus('unsupported')
+      setGeoError('Perangkat/browser ini tidak mendukung GPS. Close ticket memerlukan titik lokasi.')
+      return
+    }
+    setGeoStatus('loading')
+    setGeoError('')
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLat(String(position.coords.latitude))
+        setLng(String(position.coords.longitude))
+        setGeoStatus('granted')
+      },
+      (err) => {
+        setGeoStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'error')
+        setGeoError('Gagal mengambil lokasi. Aktifkan izin lokasi pada browser lalu coba lagi.')
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    )
+  }
+
+  const redamanValue = parseRedamanDbm(redamanInput)
+  const latValue = parseLatitude(lat)
+  const lngValue = parseLongitude(lng)
+  const hasRedaman = redamanValue !== null
+  const hasLocation = latValue !== null && lngValue !== null
+
   const handleSubmit = async () => {
     if (saving) return
     const pickedActions = resolutionActions.map((x) => String(x ?? '').trim()).filter(Boolean)
@@ -260,6 +300,14 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
       setError('Upload minimal 1 foto penanganan')
       return
     }
+    if (!hasRedaman) {
+      setError(`Redaman optik wajib diisi (${REDAMAN_MIN_DBM} s/d ${REDAMAN_MAX_DBM} dBm)`)
+      return
+    }
+    if (!hasLocation) {
+      setError('Titik lokasi wajib diambil terlebih dahulu')
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -267,6 +315,9 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
       formData.set('closeNotes', closeNotes.trim())
       pickedActions.forEach((a) => formData.append('resolutionActions', a))
       files.forEach((f) => formData.append('photos', f))
+      formData.set('redaman', String(redamanValue))
+      formData.set('closeLat', String(latValue))
+      formData.set('closeLng', String(lngValue))
 
       const res = await fetch(`/api/trouble-tickets/${ticketId}/close`, {
         method: 'POST',
@@ -398,6 +449,48 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
           />
         </div>
 
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="space-y-1">
+            <div className="text-sm font-semibold">Redaman Optik (dBm)</div>
+            <input
+              type="number"
+              step="0.1"
+              min={REDAMAN_MIN_DBM}
+              max={REDAMAN_MAX_DBM}
+              inputMode="decimal"
+              value={redamanInput}
+              onChange={(e) => setRedamanInput(e.target.value)}
+              disabled={saving}
+              placeholder="-20.0"
+              className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none focus:ring-0"
+            />
+            <div className="text-[11px] text-gray-400">
+              Wajib. Rentang {REDAMAN_MIN_DBM} s/d {REDAMAN_MAX_DBM} dBm.
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="text-sm font-semibold">Titik Lokasi (GPS)</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={captureLocation}
+                disabled={saving || geoStatus === 'loading'}
+                className="rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-sm font-semibold text-gray-100 hover:bg-gray-700 disabled:opacity-50"
+              >
+                {geoStatus === 'loading' ? 'Mengambil lokasi...' : hasLocation ? 'Ambil Ulang Lokasi' : 'Ambil Titik Lokasi'}
+              </button>
+              {hasLocation && (
+                <span className="text-xs font-semibold text-green-300">
+                  {latValue}, {lngValue}
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] text-gray-400">Wajib. Tiket tidak dapat ditutup tanpa titik lokasi.</div>
+            {geoError && <div className="text-[11px] text-red-300">{geoError}</div>}
+          </div>
+        </div>
+
         <div className="space-y-2">
           <div className="text-sm font-semibold">Upload Foto (maks 10, max 10MB / foto)</div>
           <input
@@ -452,7 +545,7 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={saving}
+            disabled={saving || !hasRedaman || !hasLocation}
             className={clsx(
               'rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50',
               saving ? 'bg-gray-500' : 'bg-green-600 hover:bg-green-700'
