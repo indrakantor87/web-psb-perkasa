@@ -47,6 +47,8 @@ function getVisibleMarketingName(value: string | null | undefined) {
   return toDisplayMarketingName(value) || '-'
 }
 
+const FALLBACK_PACKAGES = ['HOME LITE', 'HOME BASIC', 'HOME STREAM', 'HOME ENTERTAIN', 'HOME SMALL', 'HOME ADVAN']
+
 function buildSummaryText(ticket: Ticket) {
   return [
     `Nama: ${ticket.customerName || '-'}`,
@@ -167,6 +169,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
   // Local state for tickets to support optimistic updates
   const [ticketsState, setTicketsState] = useState(tickets)
   const [odps, setOdps] = useState<OdpOption[]>([])
+  const [packageOptions, setPackageOptions] = useState<string[]>(FALLBACK_PACKAGES)
 
   const fetchOdps = useCallback(async () => {
     try {
@@ -183,6 +186,26 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
       fetchOdps()
     }
   }, [editTicket, fetchOdps])
+
+  useEffect(() => {
+    let mounted = true
+    ;(async () => {
+      try {
+        const res = await fetch('/api/packages')
+        if (!res.ok) throw new Error('Failed to fetch packages')
+        const data = (await res.json()) as Array<{ name?: string }>
+        const names = data.map((p) => p.name).filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        if (!mounted) return
+        if (names.length > 0) setPackageOptions(names)
+      } catch {
+        if (!mounted) return
+        setPackageOptions(FALLBACK_PACKAGES)
+      }
+    })()
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   // Sync local state when props change
   useEffect(() => {
@@ -436,14 +459,10 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
     'July', 'August', 'September', 'October', 'November', 'December'
   ]
   const years = [2024, 2025, 2026, 2027]
-  const packages = [
-    'HOME LITE',
-    'HOME BASIC',
-    'HOME STREAM',
-    'HOME ENTERTAIN',
-    'HOME SMALL',
-    'HOME ADVAN',
-  ]
+  const packageChoices =
+    editTicket && editTicket.package && !packageOptions.includes(editTicket.package)
+      ? [editTicket.package, ...packageOptions]
+      : packageOptions
 
   const role = (userRole || '').toUpperCase()
   const canManageRows = !readOnly && (canManageListTickets(role) || isSalesSupervisor)
@@ -1637,7 +1656,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                     onChange={(e) => setEditTicket({ ...editTicket, package: e.target.value })}
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   >
-                    {packages.map(pkg => (
+                    {packageChoices.map(pkg => (
                       <option key={pkg} value={pkg}>{pkg}</option>
                     ))}
                   </select>
