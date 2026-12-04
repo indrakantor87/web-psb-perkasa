@@ -387,6 +387,7 @@ export function TroubleTicketView({
   const [status, setStatus] = useState<'ALL' | 'OPEN' | 'CLOSE' | 'OVERDUE'>(
     (userRole || '').toUpperCase() === 'TROUBLESHOOTS' ? 'OPEN' : 'ALL'
   )
+  const [problemFilter, setProblemFilter] = useState('')
   const [pageSize, setPageSize] = useState(25)
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
@@ -534,7 +535,7 @@ export function TroubleTicketView({
   useEffect(() => {
     if (isTroubleshoots) return
     setPage(1)
-  }, [division, isTroubleshoots, month, year, status, debouncedSearch, pageSize])
+  }, [division, isTroubleshoots, month, year, status, problemFilter, debouncedSearch, pageSize])
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 300)
@@ -590,6 +591,7 @@ export function TroubleTicketView({
         params.set('limit', status === 'CLOSE' ? '120' : '200')
       }
       if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim())
+      if (problemFilter.trim()) params.set('problemCategory', problemFilter.trim())
       if (!isTroubleshoots && isAdmin && division !== 'ALL') params.set('division', division)
       if (!isTroubleshoots && status === 'OVERDUE') params.set('overdue', '1')
       if (status !== 'ALL') params.set('status', status === 'OVERDUE' ? 'OPEN' : status)
@@ -646,7 +648,7 @@ export function TroubleTicketView({
     } finally {
       setLoading(false)
     }
-  }, [debouncedSearch, division, isAdmin, isTroubleshoots, month, page, pageSize, slaDays, status, year])
+  }, [debouncedSearch, division, isAdmin, isTroubleshoots, month, page, pageSize, problemFilter, slaDays, status, year])
 
   const repeatedUserSet = useMemo(() => {
     const normalizeUserKey = (value: unknown) => String(value ?? '').trim().toLowerCase()
@@ -1426,6 +1428,19 @@ export function TroubleTicketView({
               </select>
             </div>
           )}
+          <div className="col-span-2 flex flex-col md:col-span-1">
+            <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Jenis Gangguan</span>
+            <select
+              value={problemFilter}
+              onChange={(e) => setProblemFilter(e.target.value)}
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-52"
+            >
+              <option value="">Semua Gangguan</option>
+              {problemOptions.map((x) => (
+                <option key={x} value={x}>{x}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {!isTroubleshoots && (

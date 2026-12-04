@@ -348,6 +348,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const search = (searchParams.get('search') ?? '').trim()
   const status = (searchParams.get('status') ?? 'ALL').trim().toUpperCase()
+  const problemCategory = (searchParams.get('problemCategory') ?? '').trim()
   const overdueOnly = (searchParams.get('overdue') ?? '') === '1'
   const divisionParam = (searchParams.get('division') ?? 'ALL').trim().toUpperCase()
   const { month, year } = parseMonthYear(searchParams)
@@ -429,6 +430,11 @@ export async function GET(request: Request) {
         params.push(statusFilter)
         whereParts.push(`COALESCE(UPPER(TRIM("status")), '') = $${params.length}`)
       }
+    }
+
+    if (problemCategory) {
+      params.push(problemCategory)
+      whereParts.push(`"problemCategory" = $${params.length}`)
     }
 
     const useSlaJoin = !isTechnicianRole(roleUpper) && overdueOnly
