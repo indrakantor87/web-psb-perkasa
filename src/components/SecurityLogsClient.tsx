@@ -149,7 +149,8 @@ export function SecurityLogsClient() {
         ) : items.length === 0 ? (
           <div className="px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-300">Tidak ada data</div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="hidden overflow-x-auto md:block">
             <table className="min-w-full border-collapse text-sm">
               <thead className="bg-gray-50 dark:bg-gray-800">
                 <tr className="text-left text-xs font-semibold text-gray-600 dark:text-gray-300">
@@ -181,6 +182,40 @@ export function SecurityLogsClient() {
               </tbody>
             </table>
           </div>
+
+          <div className="divide-y divide-gray-100 md:hidden dark:divide-gray-800">
+            {items.map((row) => (
+              <div
+                key={row.id}
+                className={clsx('p-3', row.action.includes('FAILED') && 'bg-red-50 dark:bg-red-950')}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="whitespace-nowrap text-sm font-semibold text-gray-900 dark:text-gray-100">{formatDateTime(row.createdAt)}</span>
+                  <span className="text-right text-xs font-medium text-gray-900 dark:text-gray-100">{row.action}</span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">User</span>
+                    <span className="text-gray-900 dark:text-gray-100">{row.username || '-'}</span>
+                    {row.userId != null && <span className="block text-[10px] text-gray-500 dark:text-gray-400">ID {row.userId}</span>}
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Role</span>
+                    <span className="text-gray-900 dark:text-gray-100">{row.role || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">IP</span>
+                    <span className="text-gray-700 dark:text-gray-200">{row.ip || '-'}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Path</span>
+                    <span className="break-all text-gray-700 dark:text-gray-200">{row.path || '-'}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
       </div>
     </div>

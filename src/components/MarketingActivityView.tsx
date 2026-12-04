@@ -623,7 +623,7 @@ export function MarketingActivityView({
           </h3>
           <p className="text-xs text-gray-500 dark:text-gray-400">{rankingSubtitle}</p>
         </div>
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] divide-y divide-gray-200 dark:divide-gray-700">
             <thead className="bg-gray-50 dark:bg-gray-900">
               <tr>
@@ -859,6 +859,156 @@ export function MarketingActivityView({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Kartu peringkat (mobile) */}
+        <div className="space-y-3 p-4 md:hidden">
+          {rankingLoading ? (
+            <div className="py-4 text-center text-sm text-gray-500">Memuat peringkat...</div>
+          ) : ranking.length === 0 ? (
+            <div className="py-4 text-center text-sm text-gray-500">Belum ada data aktivitas pada periode ini.</div>
+          ) : (
+            ranking.map((row) => {
+              const isExpanded = expandedMarketing === row.name
+              const marketingActivities = activities.filter((a) => a.marketingName === row.name)
+              return (
+                <div key={row.name} className="rounded-lg border border-gray-200 dark:border-gray-700">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedMarketing(isExpanded ? null : row.name)}
+                    className="flex w-full items-center gap-3 p-3 text-left"
+                    aria-expanded={isExpanded}
+                  >
+                    <span className="whitespace-nowrap text-sm font-bold text-gray-900 dark:text-gray-100">#{row.rank}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-gray-100">{row.name}</span>
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-gray-500" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" />
+                    )}
+                  </button>
+                  <div className="grid grid-cols-2 gap-2 border-t border-gray-100 px-3 py-3 text-xs dark:border-gray-700">
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">Skor</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.skor}</span>
+                    </div>
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">PSB</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.psb}</span>
+                    </div>
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">Flyer</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.flyer}</span>
+                    </div>
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">Sosialisasi</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.sosialisasi}</span>
+                    </div>
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">Data Base</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.dataBase}</span>
+                    </div>
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">Total Flyer</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.total}</span>
+                    </div>
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">Event</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.event}</span>
+                    </div>
+                    <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                      <span className="block text-gray-500 dark:text-gray-400">Total Aktivitas</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">{row.totalAktivitas}</span>
+                    </div>
+                  </div>
+                  {isExpanded && (
+                    <div className="space-y-3 border-t border-gray-100 bg-gray-50/60 p-3 dark:border-gray-700 dark:bg-gray-900/30">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        Detail Data Harian — {row.name} ({marketingActivities.length} data)
+                      </div>
+                      {loading ? (
+                        <div className="py-4 text-center text-sm text-gray-500">Memuat data...</div>
+                      ) : marketingActivities.length === 0 ? (
+                        <div className="py-4 text-center text-sm text-gray-500">Belum ada laporan aktivitas pada periode ini.</div>
+                      ) : (
+                        marketingActivities.map((activity) => (
+                          <div key={activity.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                                  {activity.area?.name || activity.activity || '-'}
+                                </p>
+                                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                  {format(new Date(activity.date), 'EEEE, d MMMM yyyy', { locale: idLocale })}
+                                </p>
+                              </div>
+                              <div className="flex flex-shrink-0 gap-1">
+                                <button
+                                  onClick={() => handleCopy(activity)}
+                                  className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+                                  title="Salin laporan untuk WhatsApp"
+                                >
+                                  {copiedId === activity.id ? (
+                                    <Check className="h-4 w-4 text-green-600" />
+                                  ) : (
+                                    <Copy className="h-4 w-4" />
+                                  )}
+                                </button>
+                                {canMutate && (
+                                  <>
+                                    <button
+                                      onClick={() => openEditModal(activity)}
+                                      className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+                                      title="Edit"
+                                    >
+                                      <Edit2 className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDelete(activity.id)}
+                                      className="rounded-md p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                                      title="Hapus"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                              <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                                <span className="block text-gray-500 dark:text-gray-400">Flyer</span>
+                                <span className="font-semibold text-gray-900 dark:text-gray-100">{activity.flyer}</span>
+                              </div>
+                              <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                                <span className="block text-gray-500 dark:text-gray-400">Sosialisasi</span>
+                                <span className="font-semibold text-gray-900 dark:text-gray-100">{activity.sosialisasi}</span>
+                              </div>
+                              <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                                <span className="block text-gray-500 dark:text-gray-400">Event</span>
+                                <span className="font-semibold text-gray-900 dark:text-gray-100">{activity.event}</span>
+                              </div>
+                              <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                                <span className="block text-gray-500 dark:text-gray-400">Total Flyer</span>
+                                <span className="font-semibold text-gray-900 dark:text-gray-100">{activity.total}</span>
+                              </div>
+                              <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                                <span className="block text-gray-500 dark:text-gray-400">Data Base</span>
+                                <span className="font-semibold text-gray-900 dark:text-gray-100">{activity.dataBase}</span>
+                              </div>
+                              <div className="rounded-md bg-gray-50 px-3 py-2 dark:bg-gray-900">
+                                <span className="block text-gray-500 dark:text-gray-400">PSB</span>
+                                <span className="font-semibold text-gray-900 dark:text-gray-100">{activity.psb > 0 ? activity.psb : '-'}</span>
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
         </div>
       </div>
 

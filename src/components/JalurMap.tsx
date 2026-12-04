@@ -607,7 +607,7 @@ export default function JalurMap({ canEdit, compact = false }: { canEdit: boolea
       )}
 
       {/* Map */}
-      <div className={`relative ${compact ? 'h-[320px] sm:h-[400px]' : 'h-[600px]'} w-full overflow-hidden rounded-xl ring-1 ring-gray-200 dark:ring-gray-800`}>
+      <div className={`relative ${compact ? 'h-[320px] sm:h-[400px]' : 'h-[320px] sm:h-[420px] md:h-[600px]'} w-full overflow-hidden rounded-xl ring-1 ring-gray-200 dark:ring-gray-800`}>
         <MapContainer center={DEFAULT_CENTER} zoom={13} scrollWheelZoom className="h-full w-full" maxZoom={19} preferCanvas>
           <LayersControl position="topright">
             <LayersControl.BaseLayer checked name="Street (OSM)">

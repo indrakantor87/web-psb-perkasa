@@ -307,7 +307,7 @@ export function DivisionPerformance({
   return (
     <div className="rounded-xl border border-line bg-surface p-4 text-ink shadow-sm">
       <h3 className="mb-4 text-sm font-semibold text-ink">Ringkasan Kinerja Divisi · {periodLabel}</h3>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {divisions.map((d) => {
           const pct = Math.max(0, Math.min(100, d.progress))
           const color = pct >= 80 ? 'bg-emerald-500' : pct >= 50 ? 'bg-amber-500' : 'bg-red-500'

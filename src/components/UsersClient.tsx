@@ -746,7 +746,7 @@ export function UsersClient({ currentUser }: UsersClientProps) {
         >
           <div className="flex min-h-full items-center justify-center">
           <div
-            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-4 shadow-2xl dark:border-gray-700 dark:bg-gray-800 sm:max-h-[calc(100vh-2rem)] sm:overflow-y-auto sm:p-6"
+            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-4 shadow-2xl dark:border-gray-700 dark:bg-gray-800 max-h-[calc(100dvh-2rem)] overflow-y-auto sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4">
@@ -891,7 +891,7 @@ export function UsersClient({ currentUser }: UsersClientProps) {
         >
           <div className="flex min-h-full items-center justify-center">
           <div
-            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-4 shadow-2xl dark:border-gray-700 dark:bg-gray-800 sm:max-h-[calc(100vh-2rem)] sm:overflow-y-auto sm:p-6"
+            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-4 shadow-2xl dark:border-gray-700 dark:bg-gray-800 max-h-[calc(100dvh-2rem)] overflow-y-auto sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4">
@@ -953,7 +953,7 @@ export function UsersClient({ currentUser }: UsersClientProps) {
         >
           <div className="flex min-h-full items-center justify-center">
           <div
-            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-4 shadow-2xl dark:border-gray-700 dark:bg-gray-800 sm:max-h-[calc(100vh-2rem)] sm:overflow-y-auto sm:p-6"
+            className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-4 shadow-2xl dark:border-gray-700 dark:bg-gray-800 max-h-[calc(100dvh-2rem)] overflow-y-auto sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="mb-2 text-lg font-semibold text-gray-900 dark:text-white">Hapus User</h3>

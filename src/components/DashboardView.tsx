@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, type CSSProperties } from 'react'
 import { clsx } from 'clsx'
 import { LayoutDashboard, Calendar, User, Megaphone, Headset, ShieldCheck, Clapperboard, Users, CheckCircle2, Clock, AlertTriangle, TrendingUp, Activity, BarChart3, FileText } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -404,7 +404,7 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
             title="Rekap Daily Activity"
             description="Aktivitas harian seluruh divisi pada periode aktif — untuk laporan manajemen"
           />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <StatCard label="Total Aktivitas" value={gaDailyActivityStats.total} hint="Seluruh divisi" />
             <StatCard label="Selesai" value={gaDailyActivityStats.done} hint="Status DONE" />
             <StatCard label="Direncanakan" value={gaDailyActivityStats.planned} hint="Status PLANNED" />
@@ -629,27 +629,29 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
               </div>
             </div>
             <div className="w-full overflow-x-auto -mx-4 px-4">
-              <div style={{ width: packageChartWidth, height: 256 }}>
-                <BarChart width={packageChartWidth} height={256} data={packageBarData.length ? packageBarData : [{ name: '-', count: 0 }]} margin={{ top: 12, right: 16, left: 10, bottom: 24 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fontSize: 10, fill: '#9ca3af' }}
-                    axisLine={false}
-                    tickLine={false}
-                    interval={0}
-                    height={64}
-                    angle={-25}
-                    textAnchor="end"
-                    tickMargin={10}
-                    tickFormatter={(v) => shortLabel(v, 12)}
-                  />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={28} />
-                  <Tooltip contentStyle={{ borderRadius: '10px', border: 'none' }} cursor={{ fill: 'rgba(156, 163, 175, 0.08)' }} />
-                  <Bar dataKey="count" name="Jumlah" radius={[8, 8, 0, 0]} barSize={28} fill="#3b82f6">
-                    <LabelList dataKey="count" position="top" offset={6} fontSize={10} fontWeight={700} fill="#6b7280" />
-                  </Bar>
-                </BarChart>
+              <div className="h-64 w-full md:w-[var(--chart-w)]" style={{ '--chart-w': `${packageChartWidth}px` } as CSSProperties}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={packageBarData.length ? packageBarData : [{ name: '-', count: 0 }]} margin={{ top: 12, right: 16, left: 10, bottom: 24 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 10, fill: '#9ca3af' }}
+                      axisLine={false}
+                      tickLine={false}
+                      interval={0}
+                      height={64}
+                      angle={-25}
+                      textAnchor="end"
+                      tickMargin={10}
+                      tickFormatter={(v) => shortLabel(v, 12)}
+                    />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={28} />
+                    <Tooltip contentStyle={{ borderRadius: '10px', border: 'none' }} cursor={{ fill: 'rgba(156, 163, 175, 0.08)' }} />
+                    <Bar dataKey="count" name="Jumlah" radius={[8, 8, 0, 0]} barSize={28} fill="#3b82f6">
+                      <LabelList dataKey="count" position="top" offset={6} fontSize={10} fontWeight={700} fill="#6b7280" />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
             </div>
           </div>
@@ -664,26 +666,28 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
                 </div>
               </div>
               <div className="w-full overflow-x-auto -mx-4 px-4">
-                <div style={{ width: ticketingChartWidth, height: 256 }}>
-                  <BarChart width={ticketingChartWidth} height={256} data={ticketingBarData.length ? ticketingBarData : [{ name: '-', open: 0, close: 0 }]} margin={{ top: 12, right: 16, left: 10, bottom: 24 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 10, fill: '#9ca3af' }}
-                      axisLine={false}
-                      tickLine={false}
-                      interval={0}
-                      height={64}
-                      angle={-25}
-                      textAnchor="end"
-                      tickMargin={10}
-                      tickFormatter={(v) => shortLabel(v, 14)}
-                    />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={28} />
-                    <Tooltip contentStyle={{ borderRadius: '10px', border: 'none' }} cursor={{ fill: 'rgba(156, 163, 175, 0.08)' }} />
-                    <Bar dataKey="open" name="Open" stackId="a" fill="#ef4444" radius={[0, 0, 0, 0]} barSize={28} />
-                    <Bar dataKey="close" name="Close" stackId="a" fill="#10b981" radius={[8, 8, 0, 0]} barSize={28} />
-                  </BarChart>
+                <div className="h-64 w-full md:w-[var(--chart-w)]" style={{ '--chart-w': `${ticketingChartWidth}px` } as CSSProperties}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={ticketingBarData.length ? ticketingBarData : [{ name: '-', open: 0, close: 0 }]} margin={{ top: 12, right: 16, left: 10, bottom: 24 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
+                      <XAxis
+                        dataKey="name"
+                        tick={{ fontSize: 10, fill: '#9ca3af' }}
+                        axisLine={false}
+                        tickLine={false}
+                        interval={0}
+                        height={64}
+                        angle={-25}
+                        textAnchor="end"
+                        tickMargin={10}
+                        tickFormatter={(v) => shortLabel(v, 14)}
+                      />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={28} />
+                      <Tooltip contentStyle={{ borderRadius: '10px', border: 'none' }} cursor={{ fill: 'rgba(156, 163, 175, 0.08)' }} />
+                      <Bar dataKey="open" name="Open" stackId="a" fill="#ef4444" radius={[0, 0, 0, 0]} barSize={28} />
+                      <Bar dataKey="close" name="Close" stackId="a" fill="#10b981" radius={[8, 8, 0, 0]} barSize={28} />
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
             </div>
@@ -698,27 +702,29 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
                 </div>
               </div>
               <div className="w-full overflow-x-auto -mx-4 px-4">
-                <div style={{ width: troubleChartWidth, height: 256 }}>
-                  <BarChart width={troubleChartWidth} height={256} data={troubleTopData.length ? troubleTopData : [{ name: '-', total: 0 }]} margin={{ top: 12, right: 16, left: 10, bottom: 24 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 10, fill: '#9ca3af' }}
-                      axisLine={false}
-                      tickLine={false}
-                      interval={0}
-                      height={72}
-                      angle={-25}
-                      textAnchor="end"
-                      tickMargin={10}
-                      tickFormatter={(v) => shortLabel(v, 12)}
-                    />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={28} />
-                    <Tooltip contentStyle={{ borderRadius: '10px', border: 'none' }} cursor={{ fill: 'rgba(156, 163, 175, 0.08)' }} />
-                    <Bar dataKey="total" name="Total" radius={[8, 8, 0, 0]} barSize={28} fill="#f59e0b">
-                      <LabelList dataKey="total" position="top" offset={6} fontSize={10} fontWeight={700} fill="#6b7280" />
-                    </Bar>
-                  </BarChart>
+                <div className="h-64 w-full md:w-[var(--chart-w)]" style={{ '--chart-w': `${troubleChartWidth}px` } as CSSProperties}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={troubleTopData.length ? troubleTopData : [{ name: '-', total: 0 }]} margin={{ top: 12, right: 16, left: 10, bottom: 24 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
+                      <XAxis
+                        dataKey="name"
+                        tick={{ fontSize: 10, fill: '#9ca3af' }}
+                        axisLine={false}
+                        tickLine={false}
+                        interval={0}
+                        height={72}
+                        angle={-25}
+                        textAnchor="end"
+                        tickMargin={10}
+                        tickFormatter={(v) => shortLabel(v, 12)}
+                      />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={28} />
+                      <Tooltip contentStyle={{ borderRadius: '10px', border: 'none' }} cursor={{ fill: 'rgba(156, 163, 175, 0.08)' }} />
+                      <Bar dataKey="total" name="Total" radius={[8, 8, 0, 0]} barSize={28} fill="#f59e0b">
+                        <LabelList dataKey="total" position="top" offset={6} fontSize={10} fontWeight={700} fill="#6b7280" />
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
             </div>
@@ -943,7 +949,35 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
           className="mb-5"
         />
 
-        <div className="overflow-x-auto">
+        <div className="space-y-2 md:hidden">
+          {(troubleTicketProblemMonthly?.rows ?? []).map((r) => (
+            <Card key={r.problemCategory} className="p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 text-sm font-medium text-ink">{r.problemCategory}</div>
+                <div className="shrink-0 text-sm font-bold tabular-nums text-ink">{r.total}</div>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                {troubleVisibleMonthIdx.map((i) => {
+                  const v = Number(r.byMonth?.[i] ?? 0)
+                  if (v <= 0) return null
+                  return (
+                    <div key={i} className="flex items-center justify-between gap-2">
+                      <span className="text-ink-muted">{troubleMonths[i]}</span>
+                      <span className="tabular-nums text-ink-muted">{v}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </Card>
+          ))}
+          {(troubleTicketProblemMonthly?.rows?.length ?? 0) === 0 && (
+            <Card>
+              <div className="py-6 text-center text-sm italic text-ink-muted">Tidak ada data gangguan trouble ticket untuk tahun ini</div>
+            </Card>
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[900px]">
             <thead>
               <tr className="border-b border-line">
@@ -1065,7 +1099,35 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
             }
             className="mb-5"
           />
-          <div className="overflow-x-auto">
+          <div className="space-y-2 md:hidden">
+            {(yearMarketingMonthly?.rows ?? []).map((r) => (
+              <Card key={r.name} className="p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 text-sm font-medium text-ink">{r.name}</div>
+                  <div className="shrink-0 text-sm font-bold tabular-nums text-ink">{r.total}</div>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                  {marketingVisibleMonthIdx.map((i) => {
+                    const v = Number(r.byMonth?.[i] ?? 0)
+                    if (v <= 0) return null
+                    return (
+                      <div key={i} className="flex items-center justify-between gap-2">
+                        <span className="text-ink-muted">{marketingMonths[i]}</span>
+                        <span className="tabular-nums text-ink-muted">{v}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </Card>
+            ))}
+            {(yearMarketingMonthly?.rows?.length ?? 0) === 0 && (
+              <Card>
+                <div className="py-6 text-center text-sm italic text-ink-muted">Tidak ada data untuk tahun ini</div>
+              </Card>
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[900px]">
               <thead>
                 <tr className="border-b border-line">
@@ -1359,7 +1421,7 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
       </div>
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4 sm:p-5">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">

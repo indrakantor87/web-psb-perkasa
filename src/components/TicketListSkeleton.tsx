@@ -22,8 +22,26 @@ export function TicketListSkeleton() {
         </div>
       </div>
 
+      {/* Mobile Card Skeleton */}
+      <div className="space-y-2 md:hidden">
+        {[...Array(5)].map((_, i) => (
+          <div key={i} className="overflow-hidden rounded-card border border-line bg-surface p-3 shadow-card">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-4 w-16 rounded-full" />
+                </div>
+                <Skeleton className="h-3 w-40" />
+              </div>
+              <Skeleton className="h-4 w-4 shrink-0" />
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Table Skeleton */}
-      <div className="overflow-x-auto overflow-y-hidden rounded-card border border-line bg-surface shadow-card">
+      <div className="hidden overflow-x-auto overflow-y-hidden rounded-card border border-line bg-surface shadow-card md:block">
         <table className="min-w-full border-collapse">
           <thead className="bg-surface-muted">
             <tr>

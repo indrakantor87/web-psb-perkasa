@@ -103,11 +103,11 @@ export function GmExecutiveDashboard() {
             snapshotAvailable={data.snapshotAvailable}
           />
 
-          <div className="hidden lg:block">
+          <div className="hidden md:block">
             <DivisionPerformance divisions={data.divisions} periodLabel={data.periodLabel} />
           </div>
 
-          <div className="hidden lg:block">
+          <div className="hidden md:block">
             <CustomersIsolationBarChart data={data.dailySeries} />
           </div>
 
@@ -123,7 +123,7 @@ export function GmExecutiveDashboard() {
 
           <MarketingPerformanceTable rows={data.marketingPerformance ?? []} />
 
-          <div className="hidden lg:block">
+          <div className="hidden md:block">
             <NetworkSection network={data.network} periodLabel={data.periodLabel} />
           </div>
 

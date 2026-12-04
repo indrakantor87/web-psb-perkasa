@@ -9,7 +9,7 @@ import { compareOdcRows } from '@/lib/odc-sort'
 // Komponen peta diload secara dinamis hanya di sisi klien untuk menghindari error 'window is not defined'
 const OdpRealtimeMap = dynamic(() => import('./OdpRealtimeMap'), {
   ssr: false,
-  loading: () => <div className="flex h-[420px] w-full animate-pulse items-center justify-center rounded-xl bg-gray-100 text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400">Memuat Peta...</div>,
+  loading: () => <div className="flex h-[300px] w-full animate-pulse items-center justify-center rounded-xl bg-gray-100 text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400 sm:h-[360px] md:h-[420px]">Memuat Peta...</div>,
 })
 
 export type OdpRow = {
@@ -1431,7 +1431,7 @@ export function OdpManager({
                   rows={mapRows}
                   focusId={focusedOdpId}
                   searchPoint={searchPoint}
-                  heightClass={mapFullscreen ? 'h-[calc(100vh-140px)]' : 'h-[420px]'}
+                  heightClass={mapFullscreen ? 'h-[calc(100vh-140px)]' : 'h-[300px] sm:h-[360px] md:h-[420px]'}
                   invalidateKey={`${mapFullscreen}:${mapKey}:${searchPoint ? `${searchPoint.latitude}:${searchPoint.longitude}` : 'no-target'}`}
                 />
               )}

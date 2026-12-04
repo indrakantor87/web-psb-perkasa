@@ -343,6 +343,8 @@ export function LaporanView({ userRole }: LaporanViewProps) {
             )}
           </div>
         ) : (
+          <>
+          <div className="hidden md:block">
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr>
@@ -457,6 +459,93 @@ export function LaporanView({ userRole }: LaporanViewProps) {
               ))}
             </tbody>
           </table>
+          </div>
+
+          <div className="space-y-3 p-3 md:hidden">
+            {tableRows.map(({ item }) => (
+              <div key={item.id} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 dark:border-gray-700">
+                  <div>
+                    <div className="text-sm font-semibold text-ink">{formatDateDisplay(item.date)}</div>
+                    <div className="text-xs text-ink-muted">{weekLabelOf(item.date)} · {dayNameOf(item.date)}</div>
+                  </div>
+                  {canMutate && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => openEdit(item)}
+                        className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-brand-600 dark:text-gray-400 dark:hover:bg-gray-700"
+                        title="Edit"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(item)}
+                        className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-700"
+                        title="Hapus"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Rating Google Maps</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.ratingGoogleMaps)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Followers Instagram</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.followersInstagram)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Poster Produksi</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.posterProduksi)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Poster Posting</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.posterPosting)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Video Produksi</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.videoProduksi)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Video Posting</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.videoPosting)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Performa Tinggi IG</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.highPerformingIg)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Performa Tinggi TikTok</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.highPerformingTiktok)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Message IG</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.messageIg)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Message Google Review</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.messageGoogleReview)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Kendala Teknis</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayText(item.kendalaTeknis)}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Kendala Non-Teknis</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayText(item.kendalaNonTeknis)}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Keterangan</span>
+                    <span className="text-gray-700 dark:text-gray-200">{displayText(item.keterangan)}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
       </Card>
 

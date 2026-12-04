@@ -169,7 +169,7 @@ interface BAFormModalProps {
 }
 
 const FALLBACK_HEADER = (
-  <div className="flex items-center justify-between">
+  <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
     <div className="flex items-center gap-3">
       <div className="flex h-12 w-12 items-center justify-center rounded bg-blue-600 text-xs font-bold text-white">MDP</div>
       <div className="leading-tight">
@@ -177,7 +177,7 @@ const FALLBACK_HEADER = (
         <div className="text-[9px] tracking-widest text-gray-500">INTERNET SERVICE PROVIDER</div>
       </div>
     </div>
-    <div className="text-right">
+    <div className="text-center sm:text-right">
       <div className="text-base font-extrabold text-blue-700">#juaranyawifi</div>
       <div className="text-[10px] leading-tight text-gray-600">
         Lantai 2 Perum Kebun Bibit Buah 1 Blok A No 1 Rt IX Rw II<br />
@@ -269,8 +269,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
   }
 
   const field = (label: string, value: string, key: keyof BAFormData) => (
-    <div className="mb-1.5 flex items-start">
-      <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">{label}</span>
+    <div className="mb-1.5 flex flex-wrap items-start">
+      <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">{label}</span>
       <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
       <input
         value={value}
@@ -318,6 +318,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
             margin: 0 !important;
             padding: 0 !important;
             display: block !important;
+            max-height: none !important;
+            overflow: visible !important;
           }
           .ba-page {
             page-break-after: always;
@@ -340,7 +342,7 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
         }
       `}</style>
 
-      <div className="ba-modal fixed inset-0 z-50 overflow-y-auto bg-gray-950/80 p-2 backdrop-blur-sm sm:p-4">
+      <div className="ba-modal fixed inset-0 z-50 overflow-y-auto bg-gray-950/80 p-3 backdrop-blur-sm sm:p-6">
         {/* Toolbar */}
         <div className="ba-no-print sticky top-0 z-10 mb-3 flex items-center justify-between rounded-lg bg-white px-4 py-2 shadow-md">
           <h2 className="text-sm font-bold text-gray-800">Preview Berita Acara</h2>
@@ -363,7 +365,7 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
         </div>
 
         {/* Document */}
-        <div className="ba-doc mx-auto max-w-[800px] space-y-4">
+        <div className="ba-doc mx-auto max-h-[90dvh] max-w-[800px] space-y-4 overflow-y-auto">
         {/* PAGE 1 */}
         <div className="ba-page rounded-lg bg-white p-6 shadow-lg sm:p-8">
           <BAHeader error={headerImgError} onError={() => setHeaderImgError(true)} />
@@ -376,8 +378,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
           <h2 className="mb-2 text-[13px] font-bold uppercase text-gray-900">I. Data Pelanggan</h2>
           <div className="mb-4 pl-1">
             {field('NO ORDER / SPK', data.orderSpk, 'orderSpk')}
-            <div className="mb-1.5 flex items-start">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Pada hari ini</span>
+            <div className="mb-1.5 flex flex-wrap items-start">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Pada hari ini</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <input
                 value={data.tanggal}
@@ -394,8 +396,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
 
           <h2 className="mb-2 text-[13px] font-bold uppercase text-gray-900">II. Detail Layanan & Perangkat</h2>
           <div className="mb-4 pl-1">
-            <div className="mb-1.5 flex items-start">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Paket Layanan</span>
+            <div className="mb-1.5 flex flex-wrap items-start">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Paket Layanan</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <select
                 value={data.paketLayanan}
@@ -423,8 +425,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
 
           <h2 className="mb-2 text-[13px] font-bold uppercase text-gray-900">III. Laporan Hasil Aktivasi</h2>
           <div className="mb-4 pl-1">
-            <div className="mb-1.5 flex items-center">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Panjang Kabel DC</span>
+            <div className="mb-1.5 flex flex-wrap items-center">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Panjang Kabel DC</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <input
                 value={data.panjangKabel}
@@ -433,8 +435,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
               />
               <span className="ml-1 text-[13px] text-gray-900">m</span>
             </div>
-            <div className="mb-1.5 flex items-center">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Redaman Optik (RX)</span>
+            <div className="mb-1.5 flex flex-wrap items-center">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Redaman Optik (RX)</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <input
                 value={data.redamanOptik}
@@ -444,8 +446,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
               <span className="ml-1 text-[13px] text-gray-900">dBm</span>
               <span className="ml-2 text-[11px] italic text-rose-600">*Standar -18 s/d -25 dBm</span>
             </div>
-            <div className="mb-1.5 flex items-center flex-wrap">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Speedtest</span>
+            <div className="mb-1.5 flex flex-wrap items-center">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Speedtest</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <span className="text-[13px] text-gray-900">Download : </span>
               <input
@@ -461,8 +463,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
               />
               <span className="ml-1 text-[13px] text-gray-900">Mbps</span>
             </div>
-            <div className="mb-1.5 flex items-center">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Status Koneksi</span>
+            <div className="mb-1.5 flex flex-wrap items-center">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Status Koneksi</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <label className="mr-4 text-[13px] text-gray-900">
                 <input
@@ -483,8 +485,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
                 Ada Kendala
               </label>
             </div>
-            <div className="mb-1.5 flex items-center flex-wrap">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Pemasangan Kabel</span>
+            <div className="mb-1.5 flex flex-wrap items-center">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Pemasangan Kabel</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <label className="mr-4 text-[13px] text-gray-900">
                 <input
@@ -517,8 +519,8 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
             {field('Biaya Instalasi', data.biayaInstalasi, 'biayaInstalasi')}
             {field('Biaya Bulanan (+PPN)', data.biayaBulanan, 'biayaBulanan')}
             {field('Total Pembayaran Pertama', data.totalPembayaran, 'totalPembayaran')}
-            <div className="mb-1.5 flex items-center flex-wrap">
-              <span className="w-[180px] shrink-0 text-[13px] font-semibold text-gray-900">Metode Pembayaran</span>
+            <div className="mb-1.5 flex flex-wrap items-center">
+              <span className="w-full shrink-0 text-[13px] font-semibold text-gray-900 sm:w-[180px]">Metode Pembayaran</span>
               <span className="mr-1 shrink-0 text-[13px] text-gray-900">:</span>
               <label className="mr-4 text-[13px] text-gray-900">
                 <input
@@ -554,29 +556,29 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
           <p className="mb-4 text-[13px] text-gray-900">Dengan menandatangani formulir ini, Pelanggan setuju bahwa :</p>
 
           <div className="space-y-3 pl-1">
-            <div className="flex">
-              <span className="w-[200px] shrink-0 text-[13px] font-bold text-gray-900">Hak Milik Perangkat</span>
+            <div className="flex flex-wrap">
+              <span className="w-full shrink-0 text-[13px] font-bold text-gray-900 sm:w-[200px]">Hak Milik Perangkat</span>
               <span className="mr-1 text-[13px] text-gray-900">:</span>
               <span className="text-[13px] text-gray-900">
                 Perangkat ONT/Modem yang dipinjamkan adalah milik <strong>PT. Mega Data Perkasa (Perkasa Networks)</strong> dan wajib dikembalikan jika berhenti berlangganan.
               </span>
             </div>
-            <div className="flex">
-              <span className="w-[200px] shrink-0 text-[13px] font-bold text-gray-900">Denda Penalty</span>
+            <div className="flex flex-wrap">
+              <span className="w-full shrink-0 text-[13px] font-bold text-gray-900 sm:w-[200px]">Denda Penalty</span>
               <span className="mr-1 text-[13px] text-gray-900">:</span>
               <span className="text-[13px] text-gray-900">
                 Pembatalan layanan sebelum masa kontrak berakhir (aktif selama 6 bulan) dikenakan denda sebesar <strong>Rp 500.000</strong>
               </span>
             </div>
-            <div className="flex">
-              <span className="w-[200px] shrink-0 text-[13px] font-bold text-gray-900">Larangan Penjualan Kembali</span>
+            <div className="flex flex-wrap">
+              <span className="w-full shrink-0 text-[13px] font-bold text-gray-900 sm:w-[200px]">Larangan Penjualan Kembali</span>
               <span className="mr-1 text-[13px] text-gray-900">:</span>
               <span className="text-[13px] text-gray-900">
                 Pelanggan dilarang keras menyebarluaskan atau menjual kembali layanan internet (RT/RW Net) tanpa izin resmi tertulis dari Perkasa Networks.
               </span>
             </div>
-            <div className="flex">
-              <span className="w-[200px] shrink-0 text-[13px] font-bold text-gray-900">Jatuh Tempo</span>
+            <div className="flex flex-wrap">
+              <span className="w-full shrink-0 text-[13px] font-bold text-gray-900 sm:w-[200px]">Jatuh Tempo</span>
               <span className="mr-1 text-[13px] text-gray-900">:</span>
               <span className="text-[13px] text-gray-900">
                 Pembayaran wajib dilakukan paling lambat di tanggal yang tertera pada notifikasi whatsapp setiap bulannya untuk menghindari isolir otomatis.
@@ -607,7 +609,7 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
             Demikian Berita Acara ini dibuat dalam rangkap 2 (dua) asli, yang sama bunyinya dan mempunyai kekuatan Hukum yang sama setelah ditanda tangani dan menjadi bagian dari Perjanjian Berlangganan Internet.
           </p>
 
-          <div className="mt-10 grid grid-cols-3 gap-4 text-center">
+          <div className="mt-10 grid grid-cols-1 gap-4 text-center sm:grid-cols-3">
             <div>
               <div className="text-[13px] font-bold uppercase text-gray-900">Pelanggan</div>
               <div className="mt-16 text-[13px] text-gray-900">( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; )</div>

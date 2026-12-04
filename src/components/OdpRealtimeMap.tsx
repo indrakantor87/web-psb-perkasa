@@ -165,7 +165,7 @@ export default function OdpRealtimeMap({
   rows,
   focusId,
   searchPoint,
-  heightClass = 'h-[420px]',
+  heightClass = 'h-[300px] sm:h-[360px] md:h-[420px]',
   invalidateKey = 'default',
 }: {
   rows: OdpRow[]

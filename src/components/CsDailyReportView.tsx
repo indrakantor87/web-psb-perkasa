@@ -285,7 +285,7 @@ export function CsDailyReportView({ readOnly = false }: { readOnly?: boolean }) 
       {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">{notice}</p>}
 
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="min-w-[1500px] border-collapse text-left text-xs">
             <thead className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
               <tr>
@@ -343,6 +343,39 @@ export function CsDailyReportView({ readOnly = false }: { readOnly?: boolean }) 
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="space-y-3 p-3 md:hidden">
+          {loading ? (
+            <div className="px-4 py-8 text-center text-ink-muted"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />Memuat laporan...</div>
+          ) : rows.length === 0 ? (
+            <div className="px-4 py-8 text-center text-ink-muted">Belum ada laporan untuk bulan ini.</div>
+          ) : rows.map((row) => (
+            <div key={row.date} className="rounded-lg border border-line p-3">
+              <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
+                <span className="text-sm font-semibold text-ink">{weekday(row.date)}</span>
+                <span className="text-xs tabular-nums text-ink-muted">{displayDate(row.date)}</span>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                {numericFields.map(({ key, label, percent }) => (
+                  <div key={key}>
+                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">{label}</span>
+                    <span className="tabular-nums text-ink">{Number(row[key] ?? 0).toLocaleString('id-ID')}{percent ? '%' : ''}</span>
+                  </div>
+                ))}
+                <div className="col-span-2">
+                  <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Keterangan</span>
+                  <span className="text-ink">{row.notes || '-'}</span>
+                </div>
+              </div>
+              {!readOnly && (
+                <div className="mt-3 flex items-center justify-end gap-1 border-t border-line pt-2">
+                  <button type="button" onClick={() => openEdit(row)} aria-label={`Ubah laporan ${displayDate(row.date)}`} className="rounded-md p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30"><Pencil className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => void remove(row)} aria-label={`Hapus laporan ${displayDate(row.date)}`} className="rounded-md p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"><Trash2 className="h-4 w-4" /></button>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       </Card>
 
