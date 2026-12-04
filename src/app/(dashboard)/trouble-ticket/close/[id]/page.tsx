@@ -1,6 +1,7 @@
 import { getSession } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { TroubleTicketCloseForm } from '@/components/TroubleTicketCloseForm'
+import { canMutateTroubleTicketRecords, isMarketingServiceManager } from '@/lib/access'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,6 +12,9 @@ export default async function TroubleTicketClosePage({
 }) {
   const session = await getSession()
   if (!session) redirect('/login')
+
+  const isManager = isMarketingServiceManager(session.user.role, session.user.position, session.user.division)
+  if (!canMutateTroubleTicketRecords(session.user.role) && !isManager) redirect('/trouble-ticket')
 
   const { id } = await params
   const ticketId = parseInt(id, 10)

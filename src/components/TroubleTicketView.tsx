@@ -1648,16 +1648,18 @@ export function TroubleTicketView({
                         >
                           View Location
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            window.location.href = `/trouble-ticket/close/${r.id}`
-                          }}
-                          disabled={isClosed}
-                          className="rounded-md border border-gray-300 bg-gray-100 px-3 py-3 text-center text-sm font-medium text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600"
-                        >
-                          Close
-                        </button>
+                        {isPrivileged && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              window.location.href = `/trouble-ticket/close/${r.id}`
+                            }}
+                            disabled={isClosed}
+                            className="rounded-md border border-gray-300 bg-gray-100 px-3 py-3 text-center text-sm font-medium text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600"
+                          >
+                            Close
+                          </button>
+                        )}
                       </div>
 
                       <div className="mt-3 flex flex-wrap gap-2">
@@ -1857,7 +1859,7 @@ export function TroubleTicketView({
                       <Pencil className="h-4 w-4" />
                       Edit
                     </button>
-                    {!isClosed && (
+                    {!isClosed && isPrivileged && (
                       <button
                         type="button"
                         onClick={() => {
@@ -2114,17 +2116,19 @@ export function TroubleTicketView({
                                     Temporary
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    window.location.href = `/trouble-ticket/close/${r.id}`
-                                  }}
-                                  disabled={isClosed}
-                                  className="inline-flex items-center gap-2 rounded-md bg-green-50 text-green-700 px-3 py-2 text-xs font-semibold hover:bg-green-100 border border-green-200 disabled:opacity-50 dark:bg-green-950 dark:text-green-200 dark:hover:bg-green-950 dark:border-green-800"
-                                >
-                                  <CheckCircle2 className="h-4 w-4" />
-                                  Close
-                                </button>
+                                {isPrivileged && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      window.location.href = `/trouble-ticket/close/${r.id}`
+                                    }}
+                                    disabled={isClosed}
+                                    className="inline-flex items-center gap-2 rounded-md bg-green-50 text-green-700 px-3 py-2 text-xs font-semibold hover:bg-green-100 border border-green-200 disabled:opacity-50 dark:bg-green-950 dark:text-green-200 dark:hover:bg-green-950 dark:border-green-800"
+                                  >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    Close
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteTicket(r.id)}

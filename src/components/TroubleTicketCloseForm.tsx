@@ -257,12 +257,28 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
     setFiles((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  const captureLocation = () => {
+  const captureLocation = async () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGeoStatus('unsupported')
-      setGeoError('Perangkat/browser ini tidak mendukung GPS. Close ticket memerlukan titik lokasi.')
+      setGeoError('Perangkat ini tidak mendukung GPS. Close ticket memerlukan titik lokasi.')
       return
     }
+
+    let native = false
+    try {
+      const { Capacitor } = await import('@capacitor/core')
+      native = Capacitor.isNativePlatform()
+    } catch {
+      native = false
+    }
+
+    const deniedMessage = native
+      ? 'Akses lokasi diblokir. Buka Pengaturan Android → Aplikasi → PSB PERKASA → Izin → Lokasi → Izinkan, lalu coba lagi.'
+      : 'Akses lokasi diblokir. Aktifkan izin lokasi untuk situs ini di browser, lalu coba lagi.'
+    const failedMessage = native
+      ? 'Gagal mengambil lokasi. Pastikan GPS aktif dan izin lokasi aplikasi diizinkan, lalu coba lagi.'
+      : 'Gagal mengambil lokasi. Aktifkan GPS dan izin lokasi pada browser, lalu coba lagi.'
+
     setGeoStatus('loading')
     setGeoError('')
     navigator.geolocation.getCurrentPosition(
@@ -272,8 +288,9 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
         setGeoStatus('granted')
       },
       (err) => {
-        setGeoStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'error')
-        setGeoError('Gagal mengambil lokasi. Aktifkan izin lokasi pada browser lalu coba lagi.')
+        const denied = err.code === err.PERMISSION_DENIED
+        setGeoStatus(denied ? 'denied' : 'error')
+        setGeoError(denied ? deniedMessage : failedMessage)
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     )
