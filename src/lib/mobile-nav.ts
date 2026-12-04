@@ -35,6 +35,7 @@ export const mobileMenuEntries: MobileMenuEntry[] = [
   { key: 'marketing-activities', label: 'Aktivitas Marketing', detail: 'Pantau aktivitas marketing', group: 'Operasional', activePath: '/marketing-activities', icon: Activity, tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300' },
   { key: 'daily-activity', label: 'Daily Activity', shortLabel: 'Daily', detail: 'Rencana & laporan aktivitas harian', group: 'Operasional', activePath: '/daily-activity', icon: ClipboardList, tone: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' },
   { key: 'cs-report', label: 'Laporan CS', shortLabel: 'Laporan', detail: 'Monitoring harian Customer Service', group: 'Operasional', activePath: '/cs-report', icon: FileText, tone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' },
+  { key: 'sales-report', label: 'Laporan Penjualan', shortLabel: 'Lap Penjualan', detail: 'Rekap harian penjualan & event', group: 'Operasional', activePath: '/sales-daily-report', icon: FileText, tone: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300' },
   { key: 'isolir', label: 'Isolir', detail: 'Kelola isolasi layanan', group: 'Operasional', activePath: '/isolir', icon: Ban, tone: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' },
   { key: 'dismantle', label: 'Dismantle', detail: 'Proses perangkat pelanggan', group: 'Operasional', activePath: '/dismantle', icon: Wrench, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
   { key: 'odp', label: 'Port ODP', detail: 'Cek kapasitas dan pelanggan', group: 'Operasional', activePath: '/odp', icon: Wifi, tone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' },
@@ -89,17 +90,19 @@ export function getMobileShortcuts(
   role?: string | null,
   position?: string | null,
   subdivision?: string | null,
+  division?: string | null,
 ) {
-  return mobileMenuEntries.filter((item) => canAccessMenu(role, item.key, position, subdivision))
+  return mobileMenuEntries.filter((item) => canAccessMenu(role, item.key, position, subdivision, division))
 }
 
 export function getMobilePrimaryLinks(
   role?: string | null,
   position?: string | null,
   subdivision?: string | null,
+  division?: string | null,
 ) {
   return MOBILE_PRIMARY_ORDER
-    .filter((key) => canAccessMenu(role, key, position, subdivision))
+    .filter((key) => canAccessMenu(role, key, position, subdivision, division))
     .slice(0, 4)
     .map((key) => mobileMenuEntries.find((item) => item.key === key))
     .filter((item): item is MobileMenuEntry => Boolean(item))

@@ -61,7 +61,7 @@ export function MobileNavigation({ role, position, subdivision, division }: Prop
 
   const roleDivision = getDivisionFromRole(role)
   const homeHref = getMobileHomeHref(role, position, subdivision, division)
-  const primaryLinks = getMobilePrimaryLinks(role, position, subdivision)
+  const primaryLinks = getMobilePrimaryLinks(role, position, subdivision, division)
 
   // GM/Direktur (role PRIORITY) hanya mendapat kontrol personalisasi UI
   // (Ukuran teks & Tema) pada menu Pengaturan, tanpa tautan menu operasional.

@@ -38,6 +38,7 @@ const menus = [
   'content-calendar',
   'campaigns',
   'cs-report',
+  'sales-report',
   'hr',
   'settings',
 ] as const

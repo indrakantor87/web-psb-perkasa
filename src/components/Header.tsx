@@ -144,6 +144,7 @@ export function Header({ user }: { user: SessionUser }) {
         ...(canAccessMenu(user?.role, 'marketing-activities', user?.position, user?.subdivision) ? [{ href: getMenuHref('marketing-activities', roleDivision), label: 'Aktivitas Marketing', icon: ClipboardList }] : []),
         ...(canAccessMenu(user?.role, 'daily-activity', user?.position, user?.subdivision) ? [{ href: '/daily-activity', label: 'Daily Activity', icon: ClipboardList }] : []),
         ...(canAccessMenu(user?.role, 'cs-report') ? [{ href: '/cs-report', label: 'Laporan', icon: FileText }] : []),
+        ...(canAccessMenu(user?.role, 'sales-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/sales-daily-report', label: 'Laporan Penjualan', icon: FileText }] : []),
         ...(canAccessMenu(user?.role, 'isolir')
           ? [{ href: isAdmin || isDeveloper ? '/isolir?division=ALL' : getMenuHref('isolir', roleDivision), label: 'Isolir', icon: Ban }]
           : []),

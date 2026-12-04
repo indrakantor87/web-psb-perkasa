@@ -15,6 +15,7 @@ export type AppMenuKey =
   | 'campaigns'
   | 'laporan'
   | 'cs-report'
+  | 'sales-report'
   | 'hr'
   | 'settings'
 
@@ -218,6 +219,8 @@ export function getMenuDataDivision(menu: AppMenuKey, perspectiveDivision?: stri
       return 'CREATOR_DIGITAL'
     case 'cs-report':
       return 'CS_ADMIN'
+    case 'sales-report':
+      return 'PENJUALAN'
     default:
       return division
   }
@@ -253,6 +256,8 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return '/laporan?division=CREATOR_DIGITAL'
     case 'cs-report':
       return '/cs-report'
+    case 'sales-report':
+      return '/sales-daily-report'
     case 'hr':
       return '/hr'
   }
@@ -341,6 +346,7 @@ function getAccessibleMenus(
       'campaigns',
       'laporan',
       'cs-report',
+      'sales-report',
       'hr',
       'settings',
     ])
@@ -399,6 +405,7 @@ function getAccessibleMenus(
   }
   if (isSalesSupervisor(roleUpper, position, subdivision, division)) {
     menus.add('dashboard')
+    menus.add('sales-report')
   }
   // Semua role dapat membuka halaman Absensi; cakupan datanya dibatasi ke akun
   // yang login, kecuali Developer/Priority/Admin/HR (lihat canAccessHrEmployees).
@@ -482,6 +489,8 @@ export function canMutateMenu(role: string | null | undefined, menu: AppMenuKey)
       return roleUpper === 'CREATOR_DIGITAL'
     case 'cs-report':
       return roleUpper === 'CS' || roleUpper === 'ADMIN_CS'
+    case 'sales-report':
+      return roleUpper === 'MARKETING'
     case 'hr':
       return roleUpper === 'HR'
     default:
