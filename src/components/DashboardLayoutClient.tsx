@@ -52,8 +52,8 @@ export function DashboardLayoutClient({ children, user }: DashboardLayoutClientP
         await LocalNotifications.requestPermissions().catch(() => {})
         await LocalNotifications.createChannel({
           id: 'trouble_tickets',
-          name: 'Trouble Ticket',
-          description: 'Notifikasi trouble ticket baru',
+          name: 'Notifikasi Tiket',
+          description: 'Notifikasi tiket PSB, trouble, dan dismantle baru',
           importance: 5,
           visibility: 1,
         }).catch(() => {})
@@ -84,8 +84,8 @@ export function DashboardLayoutClient({ children, user }: DashboardLayoutClientP
         handles.push(
           await PushNotifications.addListener('pushNotificationReceived', async (notification) => {
             if (removed) return
-            const title = String(notification?.title ?? '').trim() || 'Trouble Ticket Baru'
-            const body = String(notification?.body ?? '').trim() || 'Ada trouble ticket baru'
+            const title = String(notification?.title ?? '').trim() || 'Notifikasi Baru'
+            const body = String(notification?.body ?? '').trim() || 'Ada tiket baru'
             const id = Math.trunc(Date.now() % 2_000_000_000)
             await LocalNotifications.schedule({
               notifications: [
@@ -105,6 +105,11 @@ export function DashboardLayoutClient({ children, user }: DashboardLayoutClientP
           await PushNotifications.addListener('pushNotificationActionPerformed', async (action) => {
             if (removed) return
             const data = (action?.notification as { data?: Record<string, unknown> } | undefined)?.data ?? {}
+            const target = String((data as { target?: unknown }).target ?? '').trim()
+            if (target.startsWith('/')) {
+              router.push(target)
+              return
+            }
             const ticketId = String((data as { ticketId?: unknown }).ticketId ?? '').trim()
             router.push(ticketId ? `/trouble-ticket?focus=${encodeURIComponent(ticketId)}` : '/trouble-ticket')
           })

@@ -4,6 +4,7 @@ import { canMutateMenu } from '@/lib/access'
 import { unauthorizedResponse } from '@/lib/access-server'
 import { ensureDismantleTicketsTable } from '@/lib/dismantle-tickets'
 import { ensureIsolationColumnsOnce } from '@/lib/isolation-schema'
+import { sendPushToAllDevices } from '@/lib/push'
 import { prisma } from '@/lib/prisma'
 
 export const runtime = 'nodejs'
@@ -107,6 +108,13 @@ export async function POST(request: Request) {
     )
 
     const id = Number(rows[0]?.id ?? 0)
+    try {
+      await sendPushToAllDevices({
+        title: 'Tiket Dismantle Baru',
+        body: [isolation.radboox, isolation.customerName].filter(Boolean).join(' - ') || 'Ada tiket dismantle baru',
+        data: { dismantleTicketId: id, module: 'dismantle', target: '/dismantle' },
+      })
+    } catch {}
     return NextResponse.json({ success: true, dismantleTicketId: id })
   } catch (error) {
     console.error('Failed to transfer to dismantle:', error)

@@ -13,6 +13,7 @@ import {
   isMarketingServiceManager,
   isSalesSupervisor,
 } from '@/lib/access'
+import { sendPushToAllDevices } from '@/lib/push'
 
 export const dynamic = 'force-dynamic'
 
@@ -347,6 +348,13 @@ export async function POST(request: Request) {
 
     cache.invalidateByPrefix('tickets-list:')
     cache.invalidateByPrefix('tickets:')
+    try {
+      await sendPushToAllDevices({
+        title: 'Tiket PSB Baru',
+        body: [finalMarketingName, customerName].filter(Boolean).join(' - ') || 'Ada tiket PSB baru',
+        data: { ticketId: ticket.id, module: 'psb', target: '/list' },
+      })
+    } catch {}
     return NextResponse.json(ticket, { status: 201 })
   } catch (error: unknown) {
     console.error(error)
