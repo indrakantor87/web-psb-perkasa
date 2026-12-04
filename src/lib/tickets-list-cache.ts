@@ -8,7 +8,6 @@ import {
   isMarketingNameScopedRole,
   isMarketingServiceManager,
   isSalesSupervisor,
-  normalizeRole,
 } from '@/lib/access'
 
 export type TicketListRow = {
@@ -233,13 +232,11 @@ async function queryTicketsList(args: Args) {
 
     const [totalCount, groupedCountsRaw] = await Promise.all([
       prisma.ticket.count({ where }),
-      normalizeRole(role) !== 'MARKETING'
-        ? prisma.ticket.groupBy({
-            by: ['status'],
-            _count: { status: true },
-            where: baseWhere,
-          })
-        : Promise.resolve([]),
+      prisma.ticket.groupBy({
+        by: ['status'],
+        _count: { status: true },
+        where: baseWhere,
+      }),
     ])
 
     const skip = (page - 1) * pageSize
@@ -302,15 +299,14 @@ async function queryTicketsList(args: Args) {
 
     const tickets = await fetchTickets()
 
-    let counts: TicketListCounts | null = null
-    if (normalizeRole(role) !== 'MARKETING') {
-      counts = { OPEN: 0, ON_PROGRESS: 0, CLOSE: 0 }
-      const grouped = groupedCountsRaw as Array<{ status: string; _count: { status: number } }>
-      for (const item of grouped) {
-        const s = item.status
-        if (s === 'PENDING') counts.ON_PROGRESS += item._count.status
-        else if (s in counts) counts[s as keyof TicketListCounts] = item._count.status
-      }
+    // Ringkasan status dihitung untuk semua role (termasuk MARKETING) dengan
+    // cakupan data (baseWhere) yang sama seperti daftar tiket yang ditampilkan.
+    const counts: TicketListCounts = { OPEN: 0, ON_PROGRESS: 0, CLOSE: 0 }
+    const grouped = groupedCountsRaw as Array<{ status: string; _count: { status: number } }>
+    for (const item of grouped) {
+      const s = item.status
+      if (s === 'PENDING') counts.ON_PROGRESS += item._count.status
+      else if (s in counts) counts[s as keyof TicketListCounts] = item._count.status
     }
 
     const normalizedTickets = tickets.map((t) => ({

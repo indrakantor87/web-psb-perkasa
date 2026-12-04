@@ -836,34 +836,32 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
 
   return (
     <div className="space-y-2">
-      {userRole !== 'MARKETING' && (
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-3">
-          <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-center dark:border-red-800 dark:bg-red-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300 md:hidden">Open</span>
-              <span className="text-base font-semibold text-red-800 dark:text-red-200 md:hidden">{counts?.OPEN ?? 0}</span>
-              <span className="hidden text-xs font-medium text-red-700 dark:text-red-300 md:inline">Open</span>
-              <span className="hidden text-lg font-semibold text-red-800 dark:text-red-200 md:inline">{counts?.OPEN ?? 0}</span>
-            </div>
-          </div>
-          <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-center dark:border-blue-800 dark:bg-blue-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300 md:hidden">On Progress</span>
-              <span className="text-base font-semibold text-blue-800 dark:text-blue-200 md:hidden">{counts?.ON_PROGRESS ?? 0}</span>
-              <span className="hidden text-xs font-medium text-blue-700 dark:text-blue-300 md:inline">On Progress</span>
-              <span className="hidden text-lg font-semibold text-blue-800 dark:text-blue-200 md:inline">{counts?.ON_PROGRESS ?? 0}</span>
-            </div>
-          </div>
-          <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-center dark:border-green-800 dark:bg-green-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-300 md:hidden">Close</span>
-              <span className="text-base font-semibold text-green-800 dark:text-green-200 md:hidden">{counts?.CLOSE ?? 0}</span>
-              <span className="hidden text-xs font-medium text-green-700 dark:text-green-300 md:inline">Close</span>
-              <span className="hidden text-lg font-semibold text-green-800 dark:text-green-200 md:inline">{counts?.CLOSE ?? 0}</span>
-            </div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-3">
+        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-center dark:border-red-800 dark:bg-red-950">
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300 md:hidden">Open</span>
+            <span className="text-base font-semibold text-red-800 dark:text-red-200 md:hidden">{counts?.OPEN ?? 0}</span>
+            <span className="hidden text-xs font-medium text-red-700 dark:text-red-300 md:inline">Open</span>
+            <span className="hidden text-lg font-semibold text-red-800 dark:text-red-200 md:inline">{counts?.OPEN ?? 0}</span>
           </div>
         </div>
-      )}
+        <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-center dark:border-blue-800 dark:bg-blue-950">
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300 md:hidden">On Progress</span>
+            <span className="text-base font-semibold text-blue-800 dark:text-blue-200 md:hidden">{counts?.ON_PROGRESS ?? 0}</span>
+            <span className="hidden text-xs font-medium text-blue-700 dark:text-blue-300 md:inline">On Progress</span>
+            <span className="hidden text-lg font-semibold text-blue-800 dark:text-blue-200 md:inline">{counts?.ON_PROGRESS ?? 0}</span>
+          </div>
+        </div>
+        <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-center dark:border-green-800 dark:bg-green-950">
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-300 md:hidden">Close</span>
+            <span className="text-base font-semibold text-green-800 dark:text-green-200 md:hidden">{counts?.CLOSE ?? 0}</span>
+            <span className="hidden text-xs font-medium text-green-700 dark:text-green-300 md:inline">Close</span>
+            <span className="hidden text-lg font-semibold text-green-800 dark:text-green-200 md:inline">{counts?.CLOSE ?? 0}</span>
+          </div>
+        </div>
+      </div>
 
       <Card className="flex w-full flex-col p-3 md:flex-row md:items-center md:justify-between md:gap-4">
         <div className="grid w-full grid-cols-2 gap-2 md:w-auto md:flex md:flex-row md:items-center md:gap-4">
