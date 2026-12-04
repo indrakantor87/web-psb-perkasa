@@ -112,7 +112,7 @@ export function TroubleTicketSlaManager({ readOnly = false }: { readOnly?: boole
       <div className="mb-4">
         <h2 className="text-lg sm:text-xl font-semibold dark:text-white">Trouble Ticket Durasi (SLA)</h2>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Atur durasi per tipe untuk menentukan Overdue. Contoh: Emergency 2 hari → tiket OPEN lebih dari 2 hari akan dihitung overdue.
+          Atur durasi per tipe untuk menentukan Overdue. Contoh: Emergency 1 hari (24 jam) → tiket OPEN lebih dari 1 hari akan dihitung overdue.
         </p>
       </div>
 

@@ -21,16 +21,16 @@ async function ensureSlaTable() {
 
 async function ensureDefaults() {
   await ensureSlaTable()
-  const rows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(`SELECT COUNT(*)::int AS count FROM "TroubleTicketSla";`).catch(() => [])
-  const count = rows[0]?.count ?? 0
-  if (count > 0) return
 
+  // SLA standar: Emergency 24 jam (1 hari), Major 3 hari, Minor 7 hari, Preventive 10 hari.
   const defaults = [
-    { type: 'EMERGENCY', durationDays: 2 },
+    { type: 'EMERGENCY', durationDays: 1 },
     { type: 'MAJOR', durationDays: 3 },
-    { type: 'MINOR', durationDays: 5 },
+    { type: 'MINOR', durationDays: 7 },
+    { type: 'PREVENTIVE', durationDays: 10 },
   ]
 
+  // Pastikan semua tipe tersedia (termasuk PREVENTIVE) tanpa menimpa nilai yang sudah dikustom.
   for (const d of defaults) {
     await prisma.$executeRawUnsafe(
       `INSERT INTO "TroubleTicketSla" ("type","durationDays") VALUES ($1,$2) ON CONFLICT ("type") DO NOTHING;`,
@@ -38,6 +38,14 @@ async function ensureDefaults() {
       d.durationDays
     )
   }
+
+  // Samakan nilai default lama ke standar baru; nilai yang sudah diubah admin dibiarkan.
+  await prisma.$executeRawUnsafe(
+    `UPDATE "TroubleTicketSla" SET "durationDays"=1, "updatedAt"=NOW() WHERE "type"='EMERGENCY' AND "durationDays"=2;`
+  )
+  await prisma.$executeRawUnsafe(
+    `UPDATE "TroubleTicketSla" SET "durationDays"=7, "updatedAt"=NOW() WHERE "type"='MINOR' AND "durationDays"=5;`
+  )
 }
 
 function normalizeType(input: unknown) {

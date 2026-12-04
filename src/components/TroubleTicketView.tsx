@@ -16,6 +16,8 @@ type TroubleTicketRow = {
   ticketPrefix: string | null
   ticketNumber: number | null
   category?: 'TT' | 'PV' | string | null
+  periodMonth?: number | null
+  periodYear?: number | null
   customerName: string
   user: string | null
   waNumber: string
@@ -98,7 +100,7 @@ const DEFAULT_PROBLEM_CATEGORIES = [
   'LAINNYA',
 ] as const
 
-const DEFAULT_SLA_DAYS: Record<string, number> = { EMERGENCY: 2, MAJOR: 3, MINOR: 5, PREVENTIVE: 30 }
+const DEFAULT_SLA_DAYS: Record<string, number> = { EMERGENCY: 1, MAJOR: 3, MINOR: 7, PREVENTIVE: 10 }
 
 function normalizeCategory(input: unknown) {
   const c = String(input ?? '').trim().toUpperCase()
@@ -378,7 +380,7 @@ export function TroubleTicketView({
   const [rows, setRows] = useState<TroubleTicketRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [repeatedUsers, setRepeatedUsers] = useState<string[]>([])
+  const [repeatedKeys, setRepeatedKeys] = useState<string[]>([])
   const [month, setMonth] = useState(nowDate.getMonth() + 1)
   const [year, setYear] = useState(nowDate.getFullYear())
   const [search, setSearch] = useState('')
@@ -397,7 +399,6 @@ export function TroubleTicketView({
     close: 0,
     overdue: 0,
   })
-  const [repeatedCountRemote, setRepeatedCountRemote] = useState(0)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -601,28 +602,32 @@ export function TroubleTicketView({
         const msg = (data as { error?: string })?.error || 'Gagal memuat data'
         throw new Error(msg)
       }
-      if (!isTroubleshoots) {
-        const dupe = (data as { repeatedUsers?: unknown }).repeatedUsers
-        setRepeatedUsers(Array.isArray(dupe) ? dupe.map((v) => String(v ?? '').trim()).filter(Boolean) : [])
-        setRepeatedCountRemote(Math.trunc(Number((data as { repeatedCount?: unknown }).repeatedCount ?? 0)) || 0)
-      } else {
-        setRepeatedUsers([])
-        setRepeatedCountRemote(0)
+      const payload = data as {
+        items?: unknown
+        total?: unknown
+        summary?: { open?: unknown; preventiveOpen?: unknown; close?: unknown; overdue?: unknown }
+        repeatedKeys?: unknown
       }
-      const nextRows = (isTroubleshoots
-        ? (Array.isArray(data) ? data : [])
-        : (Array.isArray((data as { items?: unknown }).items) ? (data as { items: unknown[] }).items : [])) as TroubleTicketRow[]
-      if (!isTroubleshoots) {
-        const t = Math.trunc(Number((data as { total?: unknown }).total))
-        setTotal(Number.isFinite(t) && t >= 0 ? t : 0)
-        const s = (data as { summary?: { open?: unknown; preventiveOpen?: unknown; close?: unknown; overdue?: unknown } }).summary
-        setSummaryRemote({
-          open: Math.trunc(Number(s?.open ?? 0)) || 0,
-          preventiveOpen: Math.trunc(Number(s?.preventiveOpen ?? 0)) || 0,
-          close: Math.trunc(Number(s?.close ?? 0)) || 0,
-          overdue: Math.trunc(Number(s?.overdue ?? 0)) || 0,
-        })
-      }
+      const repeatedRaw = payload.repeatedKeys
+      setRepeatedKeys(
+        Array.isArray(repeatedRaw)
+          ? repeatedRaw.map((v) => String(v ?? '').trim().toLowerCase()).filter(Boolean)
+          : []
+      )
+
+      const nextRows = (Array.isArray(data)
+        ? data
+        : (Array.isArray(payload.items) ? payload.items : [])) as TroubleTicketRow[]
+
+      const t = Math.trunc(Number(payload.total))
+      setTotal(Number.isFinite(t) && t >= 0 ? t : 0)
+      const s = payload.summary
+      setSummaryRemote({
+        open: Math.trunc(Number(s?.open ?? 0)) || 0,
+        preventiveOpen: Math.trunc(Number(s?.preventiveOpen ?? 0)) || 0,
+        close: Math.trunc(Number(s?.close ?? 0)) || 0,
+        overdue: Math.trunc(Number(s?.overdue ?? 0)) || 0,
+      })
       setRows(
         isTroubleshoots
           ? nextRows.filter((r) => {
@@ -644,29 +649,34 @@ export function TroubleTicketView({
       if ((e as { name?: string })?.name === 'AbortError') return
       setError(e instanceof Error ? e.message : String(e))
       setRows([])
-      setRepeatedUsers([])
+      setRepeatedKeys([])
     } finally {
       setLoading(false)
     }
   }, [debouncedSearch, division, isAdmin, isTroubleshoots, month, page, pageSize, problemFilter, slaDays, status, year])
 
-  const repeatedUserSet = useMemo(() => {
-    const normalizeUserKey = (value: unknown) => String(value ?? '').trim().toLowerCase()
-    if (!isTroubleshoots) {
-      return new Set(repeatedUsers.map((u) => normalizeUserKey(u)).filter(Boolean))
-    }
-    const counts = new Map<string, number>()
-    for (const r of rows) {
-      const key = normalizeUserKey(r.user)
-      if (!key) continue
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-    }
-    const set = new Set<string>()
-    for (const [k, n] of counts) {
-      if (n > 1) set.add(k)
-    }
-    return set
-  }, [isTroubleshoots, repeatedUsers, rows])
+  const repeatedKeySet = useMemo(() => new Set(repeatedKeys), [repeatedKeys])
+
+  // Baris ditandai berulang hanya untuk tiket trouble (non-preventive) dengan user sama pada bulan yang sama.
+  const isRepeatedUserRow = useCallback(
+    (row: TroubleTicketRow) => {
+      const userKey = String(row.user ?? '').trim().toLowerCase()
+      if (!userKey) return false
+
+      const categoryKey = normalizeCategory(row.category)
+      const typeKey = normalizeTypeKey(row.type)
+      if (categoryKey === 'PV' || typeKey === 'PREVENTIVE') return false
+
+      const periodMonth = Number(row.periodMonth)
+      const periodYear = Number(row.periodYear)
+      if (!Number.isFinite(periodMonth) || periodMonth < 1 || periodMonth > 12 || !Number.isFinite(periodYear)) {
+        return false
+      }
+
+      return repeatedKeySet.has(`${userKey}|${periodYear}-${String(periodMonth).padStart(2, '0')}`)
+    },
+    [repeatedKeySet]
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -744,54 +754,7 @@ export function TroubleTicketView({
 
   const now = Date.now()
 
-  const summary = useMemo(() => {
-    if (!isTroubleshoots) return summaryRemote
-    let open = 0
-    let preventiveOpen = 0
-    let close = 0
-    let overdue = 0
-    for (const r of rows) {
-      const st = (r.status || '').toUpperCase()
-      const isClose = st === 'CLOSE' || !!r.closedAt
-      const isPreventive = normalizeCategory(r.category) === 'PV' || normalizeTypeKey(r.type) === 'PREVENTIVE'
-      if (isClose) close += 1
-      else {
-        open += 1
-        if (isPreventive) preventiveOpen += 1
-      }
-
-      if (!isClose) {
-        const t = new Date(r.openedAt).getTime()
-        const typeKey = String(r.type ?? '').trim().toUpperCase().replace(/\s+/g, '_')
-        const days = slaDays[typeKey] ?? 1
-        const limitMs = days * 24 * 60 * 60 * 1000
-        if (Number.isFinite(t) && getTicketEndMs(r, now) - t > limitMs) overdue += 1
-      }
-    }
-    return { open, preventiveOpen, close, overdue }
-  }, [isTroubleshoots, rows, now, slaDays, summaryRemote])
-
-  const repeatedTicketCount = useMemo(() => {
-    if (!isTroubleshoots) return repeatedCountRemote
-
-    const repeatedKeys = new Set(
-      Array.from(repeatedUserSet).filter(Boolean)
-    )
-
-    let totalRepeatedTickets = 0
-    for (const row of rows) {
-      const userKey = String(row.user ?? '').trim().toLowerCase()
-      if (!userKey || !repeatedKeys.has(userKey)) continue
-
-      const categoryKey = normalizeCategory(row.category)
-      const typeKey = normalizeTypeKey(row.type)
-      if (categoryKey === 'PV' || typeKey === 'PREVENTIVE') continue
-
-      totalRepeatedTickets += 1
-    }
-
-    return totalRepeatedTickets
-  }, [isTroubleshoots, repeatedCountRemote, repeatedUserSet, rows])
+  const summary = summaryRemote
 
   const pageStart = !isTroubleshoots && total > 0 ? (page - 1) * pageSize + 1 : 0
   const pageEnd = !isTroubleshoots && total > 0 ? Math.min((page - 1) * pageSize + rows.length, total) : 0
@@ -1316,50 +1279,40 @@ export function TroubleTicketView({
 
   return (
     <div className="space-y-4 overflow-x-hidden">
-      {!isTroubleshoots && (
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-          <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-center dark:border-red-800 dark:bg-red-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300 md:hidden">Trouble Open</span>
-              <span className="text-base font-semibold text-red-800 dark:text-red-200 md:hidden">{summary.open}</span>
-              <span className="hidden text-xs font-medium text-red-700 dark:text-red-300 md:inline">Trouble Open</span>
-              <span className="hidden text-lg font-semibold text-red-800 dark:text-red-200 md:inline">{summary.open}</span>
-            </div>
-          </div>
-          <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-center dark:border-sky-800 dark:bg-sky-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300 md:hidden">Preventive Open</span>
-              <span className="text-base font-semibold text-sky-800 dark:text-sky-200 md:hidden">{summary.preventiveOpen}</span>
-              <span className="hidden text-xs font-medium text-sky-700 dark:text-sky-300 md:inline">Preventive Open</span>
-              <span className="hidden text-lg font-semibold text-sky-800 dark:text-sky-200 md:inline">{summary.preventiveOpen}</span>
-            </div>
-          </div>
-          <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-center dark:border-green-800 dark:bg-green-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-300 md:hidden">Close</span>
-              <span className="text-base font-semibold text-green-800 dark:text-green-200 md:hidden">{summary.close}</span>
-              <span className="hidden text-xs font-medium text-green-700 dark:text-green-300 md:inline">Close</span>
-              <span className="hidden text-lg font-semibold text-green-800 dark:text-green-200 md:inline">{summary.close}</span>
-            </div>
-          </div>
-          <div className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-center dark:border-orange-800 dark:bg-orange-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300 md:hidden">Overdue</span>
-              <span className="text-base font-semibold text-orange-800 dark:text-orange-200 md:hidden">{summary.overdue}</span>
-              <span className="hidden text-xs font-medium text-orange-700 dark:text-orange-300 md:inline">Overdue</span>
-              <span className="hidden text-lg font-semibold text-orange-800 dark:text-orange-200 md:inline">{summary.overdue}</span>
-            </div>
-          </div>
-          <div className="rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-center dark:border-violet-800 dark:bg-violet-950">
-            <div className="flex flex-col items-center justify-center leading-tight">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300 md:hidden">Ticket Berulang</span>
-              <span className="text-base font-semibold text-violet-800 dark:text-violet-200 md:hidden">{repeatedTicketCount}</span>
-              <span className="hidden text-xs font-medium text-violet-700 dark:text-violet-300 md:inline">Ticket Berulang</span>
-              <span className="hidden text-lg font-semibold text-violet-800 dark:text-violet-200 md:inline">{repeatedTicketCount}</span>
-            </div>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-center dark:border-red-800 dark:bg-red-950">
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300 md:hidden">Trouble Open</span>
+            <span className="text-base font-semibold text-red-800 dark:text-red-200 md:hidden">{summary.open}</span>
+            <span className="hidden text-xs font-medium text-red-700 dark:text-red-300 md:inline">Trouble Open</span>
+            <span className="hidden text-lg font-semibold text-red-800 dark:text-red-200 md:inline">{summary.open}</span>
           </div>
         </div>
-      )}
+        <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-center dark:border-sky-800 dark:bg-sky-950">
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300 md:hidden">Preventive Open</span>
+            <span className="text-base font-semibold text-sky-800 dark:text-sky-200 md:hidden">{summary.preventiveOpen}</span>
+            <span className="hidden text-xs font-medium text-sky-700 dark:text-sky-300 md:inline">Preventive Open</span>
+            <span className="hidden text-lg font-semibold text-sky-800 dark:text-sky-200 md:inline">{summary.preventiveOpen}</span>
+          </div>
+        </div>
+        <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-center dark:border-green-800 dark:bg-green-950">
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-300 md:hidden">Close</span>
+            <span className="text-base font-semibold text-green-800 dark:text-green-200 md:hidden">{summary.close}</span>
+            <span className="hidden text-xs font-medium text-green-700 dark:text-green-300 md:inline">Close</span>
+            <span className="hidden text-lg font-semibold text-green-800 dark:text-green-200 md:inline">{summary.close}</span>
+          </div>
+        </div>
+        <div className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-center dark:border-orange-800 dark:bg-orange-950">
+          <div className="flex flex-col items-center justify-center leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300 md:hidden">Overdue</span>
+            <span className="text-base font-semibold text-orange-800 dark:text-orange-200 md:hidden">{summary.overdue}</span>
+            <span className="hidden text-xs font-medium text-orange-700 dark:text-orange-300 md:inline">Overdue</span>
+            <span className="hidden text-lg font-semibold text-orange-800 dark:text-orange-200 md:inline">{summary.overdue}</span>
+          </div>
+        </div>
+      </div>
 
       <Card className="p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -1542,8 +1495,7 @@ export function TroubleTicketView({
                   className={clsx(
                     'rounded-lg bg-black text-white border border-gray-800',
                     (() => {
-                      const k = String(r.user ?? '').trim().toLowerCase()
-                      return k && repeatedUserSet.has(k) ? 'border-orange-500/60 bg-orange-950/35' : undefined
+                      return isRepeatedUserRow(r) ? 'border-orange-500/60 bg-orange-950/35' : undefined
                     })(),
                     isOverdue
                       ? 'tt-near-overdue tt-near-overdue-blink'
@@ -1740,7 +1692,7 @@ export function TroubleTicketView({
                     'overflow-hidden p-0',
                     isOverdue && 'tt-near-overdue tt-near-overdue-blink border-red-300 dark:border-red-800',
                     !isOverdue && r.temporaryAt && 'border-amber-300 dark:border-amber-800',
-                    !isOverdue && repeatedUserSet.has(String(r.user ?? '').trim().toLowerCase()) && 'border-orange-400 dark:border-orange-700'
+                    !isOverdue && isRepeatedUserRow(r) && 'border-orange-400 dark:border-orange-700'
                   )}
                 >
                   <div className="flex items-start gap-3 p-3">
@@ -1947,13 +1899,14 @@ export function TroubleTicketView({
                   : ''
                 const isClosed = (r.status || '').toUpperCase() === 'CLOSE' || !!r.closedAt
                 const statusLabel = isClosed ? 'Close' : r.temporaryAt ? 'Temporary' : 'Open'
-                const userKey = String(r.user ?? '').trim().toLowerCase()
-                const isRepeatedUser = !!userKey && repeatedUserSet.has(userKey)
+                const isRepeatedUser = isRepeatedUserRow(r)
                 const typeKey = normalizeTypeKey(r.type)
                 const sla = slaDays[typeKey] ?? 1
                 const dueAtMs = Number.isFinite(openedAtMs) ? openedAtMs + sla * 24 * 60 * 60 * 1000 : NaN
-                const remainingMs = dueAtMs - now
-                const isOverdue = !isClosed && Number.isFinite(dueAtMs) && remainingMs <= 0
+                const endAtMs = getTicketEndMs(r, now)
+                const overdueMs = Number.isFinite(dueAtMs) ? endAtMs - dueAtMs : 0
+                const isOverdue = !isClosed && Number.isFinite(dueAtMs) && overdueMs > 0
+                const remainingMs = dueAtMs - endAtMs
                 const isNearOverdue = !isClosed && Number.isFinite(dueAtMs) && remainingMs > 0 && remainingMs <= 6 * 60 * 60 * 1000
                 const isVeryNearOverdue = !isClosed && Number.isFinite(dueAtMs) && remainingMs > 0 && remainingMs <= 60 * 60 * 1000
 
@@ -1961,7 +1914,7 @@ export function TroubleTicketView({
                   <Fragment key={r.id}>
                     <tr
                       className={clsx(
-                        isRepeatedUser ? 'bg-orange-50 dark:bg-orange-950/35' : undefined,
+                        isRepeatedUser && !isOverdue ? 'tt-row-repeated' : undefined,
                         'hover:bg-gray-50 dark:hover:bg-gray-700',
                         isOverdue
                           ? 'tt-near-overdue tt-near-overdue-blink'
@@ -2014,18 +1967,25 @@ export function TroubleTicketView({
                       <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-200">{formatTypeLabel(r.type)}</td>
                       <td className="px-3 py-3 text-sm text-gray-800 dark:text-gray-200">{(r.problemCategory || '').trim() || '-'}</td>
                       <td className="px-3 py-3 text-sm">
-                        <span
-                          className={clsx(
-                            'inline-flex items-center rounded-full px-2 py-1 text-[11px] font-semibold',
-                            isClosed
-                              ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300'
-                              : r.temporaryAt
-                                ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-300'
-                                : 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={clsx(
+                              'inline-flex items-center rounded-full px-2 py-1 text-[11px] font-semibold',
+                              isClosed
+                                ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300'
+                                : r.temporaryAt
+                                  ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-300'
+                                  : 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                            )}
+                          >
+                            {statusLabel}
+                          </span>
+                          {isOverdue && (
+                            <span className="inline-flex items-center rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                              OVERDUE {formatOverdueShort(overdueMs)}
+                            </span>
                           )}
-                        >
-                          {statusLabel}
-                        </span>
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">{formatDurationMs(durationMs)}</td>
                     </tr>

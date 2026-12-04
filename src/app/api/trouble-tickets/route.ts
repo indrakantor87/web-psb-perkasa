@@ -215,6 +215,10 @@ function ensurePeriodPrefix(category: TicketCategory, input: unknown, month: num
   return `${base}${formatMonth2(month)}.${year}/`
 }
 
+// SLA standar: Emergency 24 jam (1 hari), Major 3 hari, Minor 7 hari, Preventive 10 hari.
+// Dipakai sebagai fallback bila baris SLA belum ada, agar konsisten dengan tampilan klien.
+const DEFAULT_SLA_DAYS: Record<string, number> = { EMERGENCY: 1, MAJOR: 3, MINOR: 7, PREVENTIVE: 10 }
+
 function normalizeTypeKey(type: unknown) {
   return String(type ?? '')
     .trim()
@@ -439,7 +443,16 @@ export async function GET(request: Request) {
 
     const useSlaJoin = !isTechnicianRole(roleUpper) && overdueOnly
     if (useSlaJoin) {
-      whereParts.push(`COALESCE("temporaryAt", NOW()) - "openedAt" > (COALESCE(s."durationDays", 1) * INTERVAL '1 day')`)
+      // Fallback per tipe agar konsisten dengan DEFAULT_SLA_DAYS saat baris SLA belum ada.
+      const defaultSlaDaysExpr = `CASE UPPER(TRIM("TroubleTicket"."type"))
+        WHEN 'EMERGENCY' THEN 1
+        WHEN 'MAJOR' THEN 3
+        WHEN 'MINOR' THEN 7
+        WHEN 'PREVENTIVE' THEN 10
+        ELSE 1 END`
+      whereParts.push(
+        `COALESCE("temporaryAt", NOW()) - "openedAt" > (COALESCE(s."durationDays", ${defaultSlaDaysExpr}) * INTERVAL '1 day')`
+      )
     }
 
     const whereSql = whereParts.length ? `WHERE ${whereParts.join(' AND ')}` : ''
@@ -464,6 +477,102 @@ export async function GET(request: Request) {
       isTechnicianRole(roleUpper) && statusFilter === 'CLOSE'
         ? `"closedAt" DESC NULLS LAST, "openedAt" DESC`
         : `"openedAt" DESC`
+
+    const summarySourceSql = `
+      SELECT
+        "user",
+        "status",
+        "openedAt",
+        "closedAt",
+        "temporaryAt",
+        "category",
+        "type",
+        "periodMonth",
+        "periodYear"
+      FROM "TroubleTicket"
+      ${summaryWhereSql};
+    `
+
+    const summarySourceRows = await prisma.$queryRawUnsafe<
+      Array<{
+        user: string | null
+        status: string | null
+        openedAt: Date | string | null
+        closedAt: Date | string | null
+        temporaryAt: Date | string | null
+        category: string | null
+        type: string | null
+        periodMonth: number | null
+        periodYear: number | null
+      }>
+    >(summarySourceSql, ...baseParams).catch(() => [])
+
+    const slaRows = await prisma.$queryRawUnsafe<Array<{ type: string | null; durationDays: number | null }>>(
+      `SELECT "type", "durationDays" FROM "TroubleTicketSla";`
+    ).catch(() => [])
+
+    const slaMap = new Map<string, number>()
+    for (const row of slaRows) {
+      const key = normalizeTypeKey(row.type)
+      const days = Math.trunc(Number(row.durationDays))
+      if (!key || !Number.isFinite(days) || days < 1) continue
+      slaMap.set(key, days)
+    }
+
+    const repeatedKeyCounts = new Map<string, number>()
+    const nowMs = Date.now()
+    let open = 0
+    let preventiveOpen = 0
+    let close = 0
+    let overdue = 0
+
+    for (const row of summarySourceRows) {
+      const userKey = String(row.user ?? '').trim().toLowerCase()
+      const categoryKey = String(row.category ?? '').trim().toUpperCase()
+      const typeKey = normalizeTypeKey(row.type)
+      const isPreventive = categoryKey === 'PV' || typeKey === 'PREVENTIVE'
+
+      // Tiket berulang hanya dihitung dari tiket trouble (non-preventive) pada bulan yang sama.
+      if (userKey && !isPreventive) {
+        const periodMonth = Math.trunc(Number(row.periodMonth))
+        const periodYear = Math.trunc(Number(row.periodYear))
+        if (Number.isFinite(periodMonth) && periodMonth >= 1 && periodMonth <= 12 && Number.isFinite(periodYear)) {
+          const key = `${userKey}|${periodYear}-${String(periodMonth).padStart(2, '0')}`
+          repeatedKeyCounts.set(key, (repeatedKeyCounts.get(key) ?? 0) + 1)
+        }
+      }
+
+      const statusKey = String(row.status ?? '').trim().toUpperCase()
+      const isClose = row.closedAt != null || statusKey === 'CLOSE' || statusKey === 'CLOSED'
+      if (isClose) {
+        close += 1
+        continue
+      }
+
+      open += 1
+
+      if (isPreventive) {
+        preventiveOpen += 1
+      }
+
+      const openedAtMs = row.openedAt ? new Date(row.openedAt).getTime() : Number.NaN
+      const closedAtMs = row.closedAt ? new Date(row.closedAt).getTime() : Number.NaN
+      const temporaryAtMs = row.temporaryAt ? new Date(row.temporaryAt).getTime() : Number.NaN
+      // Jam berhenti saat Close/Temporary, jadi tiket temporary tidak dihitung overdue.
+      const endMs = Number.isFinite(closedAtMs) ? closedAtMs : Number.isFinite(temporaryAtMs) ? temporaryAtMs : nowMs
+      const limitDays = slaMap.get(typeKey) ?? DEFAULT_SLA_DAYS[typeKey] ?? 1
+      const limitMs = limitDays * 24 * 60 * 60 * 1000
+      if (Number.isFinite(openedAtMs) && endMs - openedAtMs > limitMs) {
+        overdue += 1
+      }
+    }
+
+    // Kunci berulang "<user>|<YYYY-MM>": dipakai klien untuk menandai baris trouble di bulan yang sama.
+    const repeatedKeys = Array.from(repeatedKeyCounts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([key]) => key)
+
+    const summary = { open, preventiveOpen, close, overdue }
 
     if (isTechnicianRole(roleUpper)) {
       const sql = `
@@ -501,7 +610,10 @@ export async function GET(request: Request) {
       `
 
       const rows = await prisma.$queryRawUnsafe<unknown[]>(sql, ...params)
-      return NextResponse.json(rows, { headers: { 'Cache-Control': 'no-store' } })
+      return NextResponse.json(
+        { items: rows, total: rows.length, page: 1, limit: pageSize, summary, repeatedKeys },
+        { headers: { 'Cache-Control': 'no-store' } }
+      )
     }
 
     const fromSql = useSlaJoin
@@ -557,104 +669,8 @@ export async function GET(request: Request) {
       return rest
     })
 
-    const summarySourceSql = `
-      SELECT
-        "user",
-        "status",
-        "openedAt",
-        "closedAt",
-        "temporaryAt",
-        "category",
-        "type"
-      FROM "TroubleTicket"
-      ${summaryWhereSql};
-    `
-
-    const summarySourceRows = await prisma.$queryRawUnsafe<
-      Array<{
-        user: string | null
-        status: string | null
-        openedAt: Date | string | null
-        closedAt: Date | string | null
-        temporaryAt: Date | string | null
-        category: string | null
-        type: string | null
-      }>
-    >(summarySourceSql, ...baseParams).catch(() => [])
-
-    const slaRows = await prisma.$queryRawUnsafe<Array<{ type: string | null; durationDays: number | null }>>(
-      `SELECT "type", "durationDays" FROM "TroubleTicketSla";`
-    ).catch(() => [])
-
-    const slaMap = new Map<string, number>()
-    for (const row of slaRows) {
-      const key = normalizeTypeKey(row.type)
-      const days = Math.trunc(Number(row.durationDays))
-      if (!key || !Number.isFinite(days) || days < 1) continue
-      slaMap.set(key, days)
-    }
-
-    const repeatedUserCounts = new Map<string, number>()
-    const nowMs = Date.now()
-    let open = 0
-    let preventiveOpen = 0
-    let close = 0
-    let overdue = 0
-
-    for (const row of summarySourceRows) {
-      const userKey = String(row.user ?? '').trim().toLowerCase()
-      if (userKey) {
-        repeatedUserCounts.set(userKey, (repeatedUserCounts.get(userKey) ?? 0) + 1)
-      }
-
-      const statusKey = String(row.status ?? '').trim().toUpperCase()
-      const isClose = row.closedAt != null || statusKey === 'CLOSE' || statusKey === 'CLOSED'
-      if (isClose) {
-        close += 1
-        continue
-      }
-
-      open += 1
-
-      const categoryKey = String(row.category ?? '').trim().toUpperCase()
-      const typeKey = normalizeTypeKey(row.type)
-      if (categoryKey === 'PV' || typeKey === 'PREVENTIVE') {
-        preventiveOpen += 1
-      }
-
-      const openedAtMs = row.openedAt ? new Date(row.openedAt).getTime() : Number.NaN
-      const closedAtMs = row.closedAt ? new Date(row.closedAt).getTime() : Number.NaN
-      const temporaryAtMs = row.temporaryAt ? new Date(row.temporaryAt).getTime() : Number.NaN
-      // Jam berhenti saat Close/Temporary, jadi tiket temporary tidak dihitung overdue.
-      const endMs = Number.isFinite(closedAtMs) ? closedAtMs : Number.isFinite(temporaryAtMs) ? temporaryAtMs : nowMs
-      const limitDays = slaMap.get(typeKey) ?? 1
-      const limitMs = limitDays * 24 * 60 * 60 * 1000
-      if (Number.isFinite(openedAtMs) && endMs - openedAtMs > limitMs) {
-        overdue += 1
-      }
-    }
-
-    const repeatedUsers = Array.from(repeatedUserCounts.entries())
-      .filter(([, count]) => count > 1)
-      .map(([userKey]) => userKey)
-    const repeatedUserSet = new Set(repeatedUsers)
-
-    let repeatedCount = 0
-    for (const row of summarySourceRows) {
-      const userKey = String(row.user ?? '').trim().toLowerCase()
-      if (!userKey || !repeatedUserSet.has(userKey)) continue
-
-      const categoryKey = String(row.category ?? '').trim().toUpperCase()
-      const typeKey = normalizeTypeKey(row.type)
-      if (categoryKey === 'PV' || typeKey === 'PREVENTIVE') continue
-
-      repeatedCount += 1
-    }
-
-    const summary = { open, preventiveOpen, close, overdue }
-
     return NextResponse.json(
-      { items, total, page, limit: pageSize, summary, repeatedUsers, repeatedCount },
+      { items, total, page, limit: pageSize, summary, repeatedKeys },
       { headers: { 'Cache-Control': 'no-store' } }
     )
   } catch (e: unknown) {
