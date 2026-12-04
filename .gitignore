@@ -43,3 +43,12 @@ next-env.d.ts
 /src/generated/prisma
 
 .vercel
+
+# android signing (kredensial, jangan di-commit)
+/android/keystore.properties
+/android/app/*.jks
+/android/app/*.keystore
+
+# artefak build Android di root workspace
+/*.apk
+/*.aab
