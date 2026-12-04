@@ -67,7 +67,7 @@ export function MobileNavigation({ role, position, subdivision, division }: Prop
   // (Ukuran teks & Tema) pada menu Pengaturan, tanpa tautan menu operasional.
   const accessibleSettings = isReadOnlyRole(role)
     ? []
-    : settingsLinks.filter((item) => canAccessSettingsPage(role, item.key))
+    : settingsLinks.filter((item) => canAccessSettingsPage(role, item.key, position, subdivision, division))
   const isHomeActive = pathname === homeHref
 
   const menuSheet = isMenuOpen && typeof document !== 'undefined'

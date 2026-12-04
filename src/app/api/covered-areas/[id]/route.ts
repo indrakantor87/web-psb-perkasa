@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { NextResponse } from 'next/server'
 import { cache } from '@/lib/cache'
-import { ensureMenuMutation } from '@/lib/access-server'
+import { ensureSettingsPageMutation } from '@/lib/access-server'
 
 type CoveredAreaDelegate = {
   update: (args: unknown) => Promise<unknown>
@@ -16,7 +16,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'areas')
   if (accessError) return accessError
 
   const { id } = await params
@@ -58,7 +58,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'areas')
   if (accessError) return accessError
 
   const { id } = await params

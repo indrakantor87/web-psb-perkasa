@@ -2,13 +2,13 @@ import { NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { cache } from '@/lib/cache'
-import { ensureMenuMutation } from '@/lib/access-server'
+import { ensureSettingsPageMutation } from '@/lib/access-server'
 
 export const runtime = 'nodejs'
 
 export async function POST(request: Request) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'areas')
   if (accessError) return accessError
 
   try {

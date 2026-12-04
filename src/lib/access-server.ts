@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server'
 import type { SessionData } from '@/lib/auth'
-import { canAccessMenu, canMutateMenu, isDeveloperRole, type AppMenuKey } from '@/lib/access'
+import {
+  canAccessMenu,
+  canAccessSettingsPage,
+  canMutateMenu,
+  canMutateSettingsPage,
+  isDeveloperRole,
+  type AppMenuKey,
+  type AppSettingsKey,
+} from '@/lib/access'
 
 export function unauthorizedResponse() {
   return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -19,6 +27,25 @@ export function ensureMenuAccess(session: SessionData | null, menu: AppMenuKey) 
 export function ensureMenuMutation(session: SessionData | null, menu: AppMenuKey) {
   if (!session) return unauthorizedResponse()
   if (!canAccessMenu(session.user.role, menu, session.user.position, session.user.subdivision) || !canMutateMenu(session.user.role, menu)) {
+    return forbiddenResponse()
+  }
+  return null
+}
+
+export function ensureSettingsPageAccess(session: SessionData | null, page: AppSettingsKey) {
+  if (!session) return unauthorizedResponse()
+  if (!canAccessSettingsPage(session.user.role, page, session.user.position, session.user.subdivision, session.user.division)) {
+    return forbiddenResponse()
+  }
+  return null
+}
+
+export function ensureSettingsPageMutation(session: SessionData | null, page: AppSettingsKey) {
+  if (!session) return unauthorizedResponse()
+  if (
+    !canAccessSettingsPage(session.user.role, page, session.user.position, session.user.subdivision, session.user.division) ||
+    !canMutateSettingsPage(session.user.role, page, session.user.position, session.user.subdivision, session.user.division)
+  ) {
     return forbiddenResponse()
   }
   return null

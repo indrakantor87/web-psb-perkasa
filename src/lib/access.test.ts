@@ -10,6 +10,7 @@ import {
   canMutateIsolationRecords,
   canMutateMenu,
   canMutateOdpRecords,
+  canMutateSettingsPage,
   canMutateTroubleTicketRecords,
   canReadFingerprintMachine,
   canRunAttendanceOperations,
@@ -181,6 +182,41 @@ test('SPV Penjualan dikenali hanya pada sub-divisi Marketing Pemasaran dan Pelay
   assert.equal(isSalesSupervisor('CS', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'), false)
   assert.equal(isSalesSupervisor('MARKETING', 'Leader', 'Marketing', 'Pemasaran dan Pelayanan'), false)
   assert.equal(isSalesSupervisor('MARKETING', 'SPV', 'Marketing', 'Teknisi'), false)
+})
+
+test('SPV Penjualan dan Manager Pemasaran dapat mengakses dan mengubah Master Area', () => {
+  // SPV Penjualan
+  assert.equal(
+    canAccessSettingsPage('MARKETING', 'areas', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
+    true
+  )
+  assert.equal(
+    canMutateSettingsPage('MARKETING', 'areas', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
+    true
+  )
+  // Manager Pemasaran & Pelayanan
+  assert.equal(
+    canAccessSettingsPage('MARKETING', 'areas', 'Manager', null, 'Pemasaran dan Pelayanan'),
+    true
+  )
+  assert.equal(
+    canMutateSettingsPage('MARKETING', 'areas', 'Manager', null, 'Pemasaran dan Pelayanan'),
+    true
+  )
+  // Marketing biasa (bukan SPV/Manager) tidak mendapat akses areas
+  assert.equal(
+    canAccessSettingsPage('MARKETING', 'areas', 'Marketing', null, 'Pemasaran dan Pelayanan'),
+    false
+  )
+  // Hanya areas; settings lain tetap tidak bisa diakses
+  assert.equal(
+    canAccessSettingsPage('MARKETING', 'packages', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
+    false
+  )
+  assert.equal(
+    canAccessSettingsPage('MARKETING', 'users', 'Manager', null, 'Pemasaran dan Pelayanan'),
+    false
+  )
 })
 
 test('fingerprint machine configuration and db-update authority are Developer-only', () => {

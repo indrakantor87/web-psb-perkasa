@@ -325,9 +325,9 @@ export function Header({ user }: { user: SessionUser }) {
           label: 'Penjualan',
           description: 'Master data PSB dan komunikasi marketing.',
           items: [
-            ...(canAccessSettingsPage(user?.role, 'areas') ? [{ href: '/settings/areas', label: 'Master Area' }] : []),
-            ...(canAccessSettingsPage(user?.role, 'packages') ? [{ href: '/settings/packages', label: 'Master Paket' }] : []),
-            ...(canAccessSettingsPage(user?.role, 'templates') ? [{ href: '/settings/templates', label: 'Template WA' }] : []),
+            ...(canAccessSettingsPage(user?.role, 'areas', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/areas', label: 'Master Area' }] : []),
+            ...(canAccessSettingsPage(user?.role, 'packages', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/packages', label: 'Master Paket' }] : []),
+            ...(canAccessSettingsPage(user?.role, 'templates', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/templates', label: 'Template WA' }] : []),
           ],
         },
         {
@@ -335,9 +335,9 @@ export function Header({ user }: { user: SessionUser }) {
           label: 'Admin & Sistem',
           description: 'Pengguna dan pengaturan akses.',
           items: [
-            ...(canAccessSettingsPage(user?.role, 'users') ? [{ href: '/settings/users', label: 'Manajemen Pengguna' }] : []),
-            ...(canAccessSettingsPage(user?.role, 'role-audit') ? [{ href: '/settings/role-audit', label: 'Audit Role' }] : []),
-            ...(canAccessSettingsPage(user?.role, 'security-logs') ? [{ href: '/settings/security-logs', label: 'Log Aktivitas' }] : []),
+            ...(canAccessSettingsPage(user?.role, 'users', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/users', label: 'Manajemen Pengguna' }] : []),
+            ...(canAccessSettingsPage(user?.role, 'role-audit', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/role-audit', label: 'Audit Role' }] : []),
+            ...(canAccessSettingsPage(user?.role, 'security-logs', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/security-logs', label: 'Log Aktivitas' }] : []),
           ],
         },
         {
@@ -345,7 +345,7 @@ export function Header({ user }: { user: SessionUser }) {
           label: 'NOC',
           description: 'Konfigurasi trouble ticket dan operasional teknis.',
           items: [
-            ...(canAccessSettingsPage(user?.role, 'trouble-ticket')
+            ...(canAccessSettingsPage(user?.role, 'trouble-ticket', user?.position, user?.subdivision, user?.division)
               ? [{ href: '/settings/trouble-ticket', label: 'Trouble Ticket' }]
               : []),
           ],

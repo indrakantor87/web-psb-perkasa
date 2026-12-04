@@ -423,7 +423,12 @@ export function canAccessMenu(
   return getAccessibleMenus(role, position, subdivision, division).has(menu)
 }
 
-function getAccessibleSettingsPages(role?: string | null) {
+function getAccessibleSettingsPages(
+  role?: string | null,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
   const roleUpper = normalizeRole(role)
 
   if (canViewAllDataRole(roleUpper)) {
@@ -445,15 +450,59 @@ function getAccessibleSettingsPages(role?: string | null) {
     return settingsSet(['trouble-ticket'])
   }
 
+  // Master Area untuk aktivitas marketing dapat dikelola oleh SPV Penjualan
+  // dan Manager Pemasaran & Pelayanan.
+  if (
+    isSalesSupervisor(roleUpper, position, subdivision, division) ||
+    isMarketingServiceManager(roleUpper, position, division)
+  ) {
+    return settingsSet(['areas'])
+  }
+
   return settingsSet([])
 }
 
-export function canAccessSettingsPage(role: string | null | undefined, page: AppSettingsKey) {
-  return getAccessibleSettingsPages(role).has(page)
+export function canAccessSettingsPage(
+  role: string | null | undefined,
+  page: AppSettingsKey,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  return getAccessibleSettingsPages(role, position, subdivision, division).has(page)
 }
 
-export function hasAnySettingsAccess(role: string | null | undefined) {
-  return getAccessibleSettingsPages(role).size > 0
+export function hasAnySettingsAccess(
+  role: string | null | undefined,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  return getAccessibleSettingsPages(role, position, subdivision, division).size > 0
+}
+
+export function canMutateSettingsPage(
+  role: string | null | undefined,
+  page: AppSettingsKey,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  const roleUpper = normalizeRole(role)
+
+  if (isReadOnlyRole(roleUpper)) return false
+  if (isAdminRole(roleUpper)) return true
+
+  // SPV Penjualan & Manager Pemasaran & Pelayanan dapat mengubah Master Area.
+  if (
+    page === 'areas' &&
+    (isSalesSupervisor(roleUpper, position, subdivision, division) ||
+      isMarketingServiceManager(roleUpper, position, division))
+  ) {
+    return true
+  }
+
+  return false
 }
 
 export function canMutateMenu(role: string | null | undefined, menu: AppMenuKey) {

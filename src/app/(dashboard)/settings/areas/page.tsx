@@ -1,6 +1,6 @@
 import { CoveredAreaManager } from '@/components/CoveredAreaManager'
 import { getSession } from '@/lib/auth'
-import { canAccessMenu, canMutateMenu } from '@/lib/access'
+import { canAccessSettingsPage, canMutateSettingsPage } from '@/lib/access'
 import { redirect } from 'next/navigation'
 
 export const metadata = {
@@ -11,7 +11,8 @@ export default async function CoveredAreaPage() {
   const session = await getSession()
   if (!session) redirect('/login')
 
-  if (!canAccessMenu(session.user.role, 'settings')) redirect('/')
+  const { role, position, subdivision, division } = session.user
+  if (!canAccessSettingsPage(role, 'areas', position, subdivision, division)) redirect('/')
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4 sm:space-y-6">
@@ -22,7 +23,7 @@ export default async function CoveredAreaPage() {
         </p>
       </header>
 
-      <CoveredAreaManager readOnly={!canMutateMenu(session.user.role, 'settings')} />
+      <CoveredAreaManager readOnly={!canMutateSettingsPage(role, 'areas', position, subdivision, division)} />
     </div>
   )
 }

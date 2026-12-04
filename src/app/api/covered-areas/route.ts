@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { NextResponse } from 'next/server'
 import { cache } from '@/lib/cache'
-import { ensureMenuMutation, unauthorizedResponse } from '@/lib/access-server'
+import { ensureSettingsPageAccess, ensureSettingsPageMutation, unauthorizedResponse } from '@/lib/access-server'
 
 type CoveredAreaDelegate = {
   findMany: (args?: unknown) => Promise<unknown>
@@ -14,6 +14,8 @@ const prismaUnsafe = prisma as unknown as { coveredArea: CoveredAreaDelegate }
 export async function GET() {
   const session = await getSession()
   if (!session) return unauthorizedResponse()
+  const accessError = ensureSettingsPageAccess(session, 'areas')
+  if (accessError) return accessError
 
   try {
     const areas = await prismaUnsafe.coveredArea.findMany({
@@ -28,7 +30,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'areas')
   if (accessError) return accessError
 
   try {

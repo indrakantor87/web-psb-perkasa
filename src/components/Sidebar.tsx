@@ -41,20 +41,20 @@ export function Sidebar({ mobile, onClose, collapsed, user, onExpand }: { mobile
     ...(canAccessMenu(user?.role, 'trouble-ticket') ? [{ href: getMenuHref('trouble-ticket', roleDivision), label: 'Trouble Ticket', icon: Wrench }] : []),
   ]
 
-  const hasSettingsAccess = hasAnySettingsAccess(user?.role)
+  const hasSettingsAccess = hasAnySettingsAccess(user?.role, user?.position, user?.subdivision, user?.division)
 
   // GM/Direktur (role PRIORITY) hanya mendapat kontrol personalisasi UI
   // (Text Size & Theme) pada menu Pengaturan, tanpa tautan menu operasional.
   const settingsLinks = isReadOnlyRole(user?.role)
     ? []
     : [
-        ...(canAccessSettingsPage(user?.role, 'areas') ? [{ href: '/settings/areas', label: 'Master Area' }] : []),
-        ...(canAccessSettingsPage(user?.role, 'packages') ? [{ href: '/settings/packages', label: 'Master Paket' }] : []),
-        ...(canAccessSettingsPage(user?.role, 'users') ? [{ href: '/settings/users', label: 'Manajemen Pengguna' }] : []),
-        ...(canAccessSettingsPage(user?.role, 'templates') ? [{ href: '/settings/templates', label: 'Template WA' }] : []),
-        ...(canAccessSettingsPage(user?.role, 'trouble-ticket') ? [{ href: '/settings/trouble-ticket', label: 'Trouble Ticket' }] : []),
-        ...(canAccessSettingsPage(user?.role, 'role-audit') ? [{ href: '/settings/role-audit', label: 'Audit Role' }] : []),
-        ...(canAccessSettingsPage(user?.role, 'security-logs') ? [{ href: '/settings/security-logs', label: 'Log Aktivitas' }] : []),
+        ...(canAccessSettingsPage(user?.role, 'areas', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/areas', label: 'Master Area' }] : []),
+        ...(canAccessSettingsPage(user?.role, 'packages', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/packages', label: 'Master Paket' }] : []),
+        ...(canAccessSettingsPage(user?.role, 'users', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/users', label: 'Manajemen Pengguna' }] : []),
+        ...(canAccessSettingsPage(user?.role, 'templates', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/templates', label: 'Template WA' }] : []),
+        ...(canAccessSettingsPage(user?.role, 'trouble-ticket', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/trouble-ticket', label: 'Trouble Ticket' }] : []),
+        ...(canAccessSettingsPage(user?.role, 'role-audit', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/role-audit', label: 'Audit Role' }] : []),
+        ...(canAccessSettingsPage(user?.role, 'security-logs', user?.position, user?.subdivision, user?.division) ? [{ href: '/settings/security-logs', label: 'Log Aktivitas' }] : []),
       ]
 
   const handleLinkClick = () => {
