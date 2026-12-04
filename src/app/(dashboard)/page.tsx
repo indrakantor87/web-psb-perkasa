@@ -1,5 +1,6 @@
 import { DashboardView } from '@/components/DashboardView'
 import { MarketingServiceManagerDashboard } from '@/components/MarketingServiceManagerDashboard'
+import { SalesSupervisorDashboard } from '@/components/SalesSupervisorDashboard'
 import { MobileHome } from '@/components/MobileHome'
 import { NocDashboard } from '@/components/NocDashboard'
 import { prisma } from '@/lib/prisma'
@@ -303,6 +304,23 @@ export default async function DashboardPage({
             userSubdivision={session.user.subdivision}
             userDivision={session.user.division}
           />
+        </div>
+      </>
+    )
+  }
+  if (isSalesSupervisorUser) {
+    const statusCounts = await getJakartaMonthStatusCounts()
+    return (
+      <>
+        <MobileHome
+          userName={session.user.name}
+          userRole={session.user.role}
+          position={session.user.position}
+          subdivision={session.user.subdivision}
+          statusCounts={statusCounts}
+        />
+        <div className="hidden md:block">
+          <SalesSupervisorDashboard />
         </div>
       </>
     )

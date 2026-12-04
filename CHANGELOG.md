@@ -24,6 +24,7 @@ Kategori perubahan:
 - Peta Jalur: tooltip jalur tidak lagi permanen (hanya muncul saat hover) untuk mengurangi beban DOM.
 
 ### Added
+- Dashboard khusus **SPV Penjualan** dengan target bulanan 20 PSB per marketing, KPI pencapaian, tren penjualan, pipeline flyer/database, performa tim marketing, laporan event, aktivitas terbaru, dan ekspor CSV.
 - Modul **Laporan Monitoring Harian CS** (`/cs-report`) untuk role CS dan Admin CS, serta akses baca untuk Admin/Developer/Priority: tabel monitoring komunikasi, kategori chat, status tiket Dismantle/PSB, persentase kelengkapan data, keterangan, CRUD, filter bulanan, dan import/export Excel.
 - Modul **Laporan Creator Digital** (`/laporan`) untuk role `CREATOR_DIGITAL` (dan ADMIN/DEVELOPER): tabel rekap harian performa konten dengan kolom Minggu, Hari, Tanggal, Rating Google Maps, Followers Instagram, Poster (Produksi/Posting), Video (Produksi/Posting), Konten Performa Tinggi (IG/TikTok), Message (IG/Google Review), Kendala (Teknis/Non-Teknis), dan Keterangan. Dilengkapi CRUD, import Excel, dan export Excel.
 - Dashboard GM/Priority: tabel Kinerja Marketing tampil di bawah grafik Data Isolir Harian dan Dismantle Harian, dengan ringkasan status, progres target close, serta jumlah isolir.
