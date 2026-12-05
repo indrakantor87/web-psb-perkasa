@@ -17,7 +17,7 @@ function forbiddenResponse() {
 function canWrite(role: string, position?: string | null, subdivision?: string | null, division?: string | null) {
   return (
     canAccessMenu(role, MENU_KEY, position, subdivision, division) &&
-    canMutateMenu(role, MENU_KEY)
+    canMutateMenu(role, MENU_KEY, position, subdivision, division)
   )
 }
 

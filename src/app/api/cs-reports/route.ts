@@ -14,7 +14,17 @@ function forbiddenResponse() {
 export async function GET(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (!canAccessMenu(session.user.role, 'cs-report')) return forbiddenResponse()
+  if (
+    !canAccessMenu(
+      session.user.role,
+      'cs-report',
+      session.user.position,
+      session.user.subdivision,
+      session.user.division
+    )
+  ) {
+    return forbiddenResponse()
+  }
 
   try {
     await ensureCsDailyReportTableOnce()
@@ -54,7 +64,22 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (!canAccessMenu(session.user.role, 'cs-report') || !canMutateMenu(session.user.role, 'cs-report')) {
+  if (
+    !canAccessMenu(
+      session.user.role,
+      'cs-report',
+      session.user.position,
+      session.user.subdivision,
+      session.user.division
+    ) ||
+    !canMutateMenu(
+      session.user.role,
+      'cs-report',
+      session.user.position,
+      session.user.subdivision,
+      session.user.division
+    )
+  ) {
     return forbiddenResponse()
   }
 

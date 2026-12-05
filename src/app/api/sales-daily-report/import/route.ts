@@ -92,7 +92,7 @@ export async function POST(request: Request) {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (
     !canAccessMenu(session.user.role, MENU_KEY, session.user.position, session.user.subdivision, session.user.division) ||
-    !canMutateMenu(session.user.role, MENU_KEY)
+    !canMutateMenu(session.user.role, MENU_KEY, session.user.position, session.user.subdivision, session.user.division)
   ) {
     return NextResponse.json({ error: 'Tidak memiliki akses mengimpor laporan penjualan harian.' }, { status: 403 })
   }

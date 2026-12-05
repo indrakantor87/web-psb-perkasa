@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Download, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
+import { formatReportDate, getReportWeekday, toReportDateKey } from '@/lib/report-date'
 
 type DigitalCreatorReport = {
   id: number
@@ -43,8 +44,6 @@ const MONTHS = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ]
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
-
 const COUNT_FIELDS = [
   'posterProduksi', 'posterPosting', 'videoProduksi', 'videoPosting',
 ] as const
@@ -79,15 +78,6 @@ function emptyForm(date: string): FormState {
   }
 }
 
-function weekday(date: string) {
-  return DAY_NAMES[new Date(`${date}T00:00:00`).getDay()]
-}
-
-function displayDate(date: string) {
-  const [year, month, day] = date.split('-')
-  return `${day}/${month}/${year}`
-}
-
 function formatNumber(value: number | null | undefined, decimals = 0) {
   if (value === null || value === undefined) return '-'
   return new Intl.NumberFormat('id-ID', {
@@ -114,9 +104,17 @@ function monthRange(month: string) {
   return { start, end }
 }
 
-export function LaporanView({ userRole }: { userRole: string }) {
+export function LaporanView({
+  userRole,
+  readOnly: readOnlyProp,
+}: {
+  userRole: string
+  readOnly?: boolean
+}) {
   const roleUpper = (userRole || '').toUpperCase()
-  const readOnly = !(roleUpper === 'CREATOR_DIGITAL' || roleUpper === 'ADMIN' || roleUpper === 'DEVELOPER')
+  const readOnly =
+    readOnlyProp ??
+    !(roleUpper === 'CREATOR_DIGITAL' || roleUpper === 'ADMIN' || roleUpper === 'DEVELOPER')
 
   const [month, setMonth] = useState(currentMonth)
   const [rows, setRows] = useState<DigitalCreatorReport[]>([])
@@ -141,7 +139,11 @@ export function LaporanView({ userRole }: { userRole: string }) {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Gagal memuat laporan.')
-      setRows(Array.isArray(data) ? data : [])
+      setRows(
+        Array.isArray(data)
+          ? data.map((row: DigitalCreatorReport) => ({ ...row, date: toReportDateKey(row.date) }))
+          : [],
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat laporan.')
     } finally {
@@ -177,7 +179,7 @@ export function LaporanView({ userRole }: { userRole: string }) {
   }
 
   const openEdit = (row: DigitalCreatorReport) => {
-    const next = emptyForm(row.date)
+    const next = emptyForm(toReportDateKey(row.date))
     next.ratingGoogleMaps = row.ratingGoogleMaps !== null ? String(row.ratingGoogleMaps) : ''
     next.followersInstagram = row.followersInstagram !== null ? String(row.followersInstagram) : ''
     next.posterProduksi = row.posterProduksi !== null ? String(row.posterProduksi) : ''
@@ -222,7 +224,7 @@ export function LaporanView({ userRole }: { userRole: string }) {
   }
 
   const remove = async (row: DigitalCreatorReport) => {
-    if (!window.confirm(`Hapus laporan tanggal ${displayDate(row.date)}?`)) return
+    if (!window.confirm(`Hapus laporan tanggal ${formatReportDate(row.date)}?`)) return
     setError('')
     setNotice('')
     try {
@@ -243,8 +245,8 @@ export function LaporanView({ userRole }: { userRole: string }) {
     try {
       const XLSX = await import('xlsx')
       const exportRows = rows.map((row) => ({
-        Hari: weekday(row.date),
-        'Tanggal/Bulan/Tahun': displayDate(row.date),
+        Hari: getReportWeekday(row.date),
+        'Tanggal/Bulan/Tahun': formatReportDate(row.date),
         'Rating Google Maps': row.ratingGoogleMaps ?? '',
         'Followers Instagram': row.followersInstagram ?? '',
         'Poster Produksi': row.posterProduksi ?? '',
@@ -430,8 +432,8 @@ export function LaporanView({ userRole }: { userRole: string }) {
                 </tr>
               ) : rows.map((row) => (
                 <tr key={row.id} className="text-ink hover:bg-blue-50/60 dark:hover:bg-blue-950/20">
-                  <td className={tdClass}>{weekday(row.date)}</td>
-                  <td className={tdClass}>{displayDate(row.date)}</td>
+                  <td className={tdClass}>{getReportWeekday(row.date)}</td>
+                  <td className={tdClass}>{formatReportDate(row.date)}</td>
                   <td className={tdClass}>{displayValue(row.ratingGoogleMaps, 1)}</td>
                   <td className={tdClass}>{displayValue(row.followersInstagram)}</td>
                   <td className={tdClass}>{displayValue(row.posterProduksi)}</td>
@@ -448,8 +450,8 @@ export function LaporanView({ userRole }: { userRole: string }) {
                   {!readOnly && (
                     <td className="border border-line px-2 py-2">
                       <div className="flex items-center justify-center gap-1">
-                        <button type="button" onClick={() => openEdit(row)} aria-label={`Ubah laporan ${displayDate(row.date)}`} className="rounded-md p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30"><Pencil className="h-4 w-4" /></button>
-                        <button type="button" onClick={() => void remove(row)} aria-label={`Hapus laporan ${displayDate(row.date)}`} className="rounded-md p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"><Trash2 className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => openEdit(row)} aria-label={`Ubah laporan ${formatReportDate(row.date)}`} className="rounded-md p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30"><Pencil className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => void remove(row)} aria-label={`Hapus laporan ${formatReportDate(row.date)}`} className="rounded-md p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </td>
                   )}

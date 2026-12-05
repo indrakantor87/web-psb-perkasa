@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Download, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
+import { getReportWeekday, toReportDateKey } from '@/lib/report-date'
 
 type SalesDailyReport = {
   date: string
@@ -24,8 +25,6 @@ const MONTHS = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ]
-
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 
 const now = new Date()
 const localDate = (date: Date) =>
@@ -71,11 +70,11 @@ function emptyForm(date: string): FormState {
 }
 
 function weekday(date: string) {
-  return DAY_NAMES[new Date(`${date}T00:00:00`).getDay()]
+  return getReportWeekday(date)
 }
 
 function displayDate(date: string) {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('id-ID', {
+  return new Date(`${toReportDateKey(date)}T00:00:00`).toLocaleDateString('id-ID', {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
@@ -123,7 +122,11 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Gagal memuat laporan.')
-      setRows(data)
+      setRows(
+        Array.isArray(data)
+          ? data.map((row: SalesDailyReport) => ({ ...row, date: toReportDateKey(row.date) }))
+          : [],
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat laporan.')
     } finally {
@@ -440,7 +443,7 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
                   </td>
                 </tr>
               ) : rows.map((row) => {
-                const isSunday = new Date(`${row.date}T00:00:00`).getDay() === 0
+                const isSunday = getReportWeekday(row.date) === 'Minggu'
                 const rowCellClass = isSunday
                   ? 'border border-line bg-orange-100 px-2 py-2 text-center text-xs text-ink whitespace-nowrap dark:bg-orange-950/30'
                   : tdClass

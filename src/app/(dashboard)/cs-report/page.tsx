@@ -10,5 +10,17 @@ export default async function CsReportPage() {
   if (!session) redirect('/login')
   if (!canAccessMenu(session.user.role, 'cs-report')) redirect('/')
 
-  return <CsDailyReportView readOnly={!canMutateMenu(session.user.role, 'cs-report')} />
+  return (
+    <CsDailyReportView
+      readOnly={
+        !canMutateMenu(
+          session.user.role,
+          'cs-report',
+          session.user.position,
+          session.user.subdivision,
+          session.user.division
+        )
+      }
+    />
+  )
 }

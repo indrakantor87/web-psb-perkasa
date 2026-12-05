@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Download, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
+import { formatReportDate, getReportWeekday, toReportDateKey } from '@/lib/report-date'
 
 type NocDailyReport = {
   date: string
@@ -70,7 +71,6 @@ const MONTHS = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ]
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const now = new Date()
 const localDate = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -90,12 +90,11 @@ function emptyForm(date: string): FormState {
 }
 
 function weekday(date: string) {
-  return DAY_NAMES[new Date(`${date}T00:00:00`).getDay()]
+  return getReportWeekday(date)
 }
 
 function displayDate(date: string) {
-  const [year, month, day] = date.split('-')
-  return `${day}/${month}/${year}`
+  return formatReportDate(date)
 }
 
 function displayValue(value: number, percent = false) {
@@ -131,7 +130,11 @@ export function NocDailyReportView({ readOnly = false }: { readOnly?: boolean })
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Gagal memuat laporan NOC.')
-      setRows(data)
+      setRows(
+        Array.isArray(data)
+          ? data.map((row: NocDailyReport) => ({ ...row, date: toReportDateKey(row.date) }))
+          : [],
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat laporan NOC.')
     } finally {

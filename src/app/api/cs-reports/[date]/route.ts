@@ -16,7 +16,22 @@ function forbiddenResponse() {
 export async function PUT(request: Request, { params }: RouteContext) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (!canAccessMenu(session.user.role, 'cs-report') || !canMutateMenu(session.user.role, 'cs-report')) {
+  if (
+    !canAccessMenu(
+      session.user.role,
+      'cs-report',
+      session.user.position,
+      session.user.subdivision,
+      session.user.division
+    ) ||
+    !canMutateMenu(
+      session.user.role,
+      'cs-report',
+      session.user.position,
+      session.user.subdivision,
+      session.user.division
+    )
+  ) {
     return forbiddenResponse()
   }
 
@@ -75,7 +90,22 @@ export async function PUT(request: Request, { params }: RouteContext) {
 export async function DELETE(_request: Request, { params }: RouteContext) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (!canAccessMenu(session.user.role, 'cs-report') || !canMutateMenu(session.user.role, 'cs-report')) {
+  if (
+    !canAccessMenu(
+      session.user.role,
+      'cs-report',
+      session.user.position,
+      session.user.subdivision,
+      session.user.division
+    ) ||
+    !canMutateMenu(
+      session.user.role,
+      'cs-report',
+      session.user.position,
+      session.user.subdivision,
+      session.user.division
+    )
+  ) {
     return forbiddenResponse()
   }
 

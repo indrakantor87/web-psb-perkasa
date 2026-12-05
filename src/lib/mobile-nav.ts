@@ -37,6 +37,7 @@ export const mobileMenuEntries: MobileMenuEntry[] = [
   { key: 'cs-report', label: 'Laporan CS', shortLabel: 'Laporan', detail: 'Monitoring harian Customer Service', group: 'Operasional', activePath: '/cs-report', icon: FileText, tone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' },
   { key: 'sales-report', label: 'Laporan Penjualan', shortLabel: 'Lap Penjualan', detail: 'Rekap harian penjualan & event', group: 'Operasional', activePath: '/sales-daily-report', icon: FileText, tone: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300' },
   { key: 'noc-report', label: 'Laporan NOC', shortLabel: 'Lap NOC', detail: 'Monitoring harian NOC & Troubleshoots', group: 'Operasional', activePath: '/noc-daily-report', icon: FileText, tone: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' },
+  { key: 'manager-reports', label: 'Laporan', shortLabel: 'Laporan', detail: 'Rekap CS, NOC, Digital Creator, dan Penjualan', group: 'Operasional', activePath: '/manager-reports', icon: FileText, tone: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' },
   { key: 'isolir', label: 'Isolir', detail: 'Kelola isolasi layanan', group: 'Operasional', activePath: '/isolir', icon: Ban, tone: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' },
   { key: 'dismantle', label: 'Dismantle', detail: 'Proses perangkat pelanggan', group: 'Operasional', activePath: '/dismantle', icon: Wrench, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
   { key: 'odp', label: 'Port ODP', detail: 'Cek kapasitas dan pelanggan', group: 'Operasional', activePath: '/odp', icon: Wifi, tone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' },
@@ -106,9 +107,11 @@ export function getMobilePrimaryLinks(
   division?: string | null,
 ) {
   const primaryOrder =
-    normalizeRole(role) === 'NOC'
-      ? ['noc-report', ...MOBILE_PRIMARY_ORDER] as MobileMenuKey[]
-      : MOBILE_PRIMARY_ORDER
+    isMarketingServiceManager(role, position, division)
+      ? (['manager-reports', ...MOBILE_PRIMARY_ORDER] as MobileMenuKey[])
+      : normalizeRole(role) === 'NOC'
+        ? (['noc-report', ...MOBILE_PRIMARY_ORDER] as MobileMenuKey[])
+        : MOBILE_PRIMARY_ORDER
 
   return primaryOrder
     .filter((key) => canShowMenuInNavigation(role, key, position, subdivision, division))

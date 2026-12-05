@@ -15,6 +15,9 @@ Kategori perubahan:
 
 ## [Unreleased]
 
+### Fixed
+- Perbaikan format tanggal pada laporan NOC, CS, Digital Creator, SPV Penjualan, dan menu Laporan Pemasaran & Pelayanan: seluruh tampilan kini menormalkan tanggal (termasuk timestamp ISO) ke tanggal kalender, sehingga kolom Tanggal/Bulan/Tahun, nama hari, form edit, dan tautan hapus tidak lagi menampilkan bagian waktu.
+
 ### Changed
 - Menu laporan kini hanya ditampilkan untuk CS/Admin CS, NOC, Creator Digital, dan SPV Penjualan; menu laporan disembunyikan untuk role lain tanpa mengubah hak akses baca yang sudah ada.
 - Laporan Penjualan & Event Harian SPV Penjualan: tabel mengikuti format referensi dengan judul dan bulan di header, header biru bertingkat (Event, Perijinan, Pengawalan), tanggal berbahasa Indonesia, penanda hari Minggu, serta baris TOTAL kuning. Header tetap terlihat untuk bulan tanpa data dan pemilih bulan mendukung lintas tahun.
@@ -26,6 +29,7 @@ Kategori perubahan:
 - Peta Jalur: tooltip jalur tidak lagi permanen (hanya muncul saat hover) untuk mengurangi beban DOM.
 
 ### Added
+- Menu **Laporan Pemasaran & Pelayanan** (`/manager-reports`) khusus untuk Manager Pemasaran & Pelayanan: satu halaman dengan tab Customer Service, NOC & Troubleshoots, Digital Creator, dan Penjualan yang bersifat hanya baca, serta pintasan tersendiri di navigasi mobile. Menu laporan lama disembunyikan dari navigasi manager dan menu gabungan ini tidak muncul untuk role lain.
 - Laporan SPV Penjualan & Event Harian: impor Excel `.xlsx`, `.xls`, dan `.csv` dengan pemetaan header datar/bertingkat, validasi baris, dukungan tanggal Indonesia, serta pengabaian data bertanggal duplikat.
 - Modul **Monitoring Harian NOC & Troubleshoots** (`/noc-daily-report`) untuk role NOC, serta akses baca untuk Admin/Developer/Priority: tabel berkelompok Aktivasi, Ticket Troubleshoots, Ticket Preventive, Pengecekan, Hapus User, dan Keterangan; dilengkapi CRUD, filter bulanan, total otomatis, serta import dan ekspor Excel.
 - Dashboard khusus **SPV Penjualan** dengan target bulanan 20 PSB per marketing, KPI pencapaian, tren penjualan, pipeline flyer/database, performa tim marketing, laporan event, aktivitas terbaru, dan ekspor CSV.

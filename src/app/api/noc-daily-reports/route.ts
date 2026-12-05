@@ -14,7 +14,7 @@ function canRead(role: string, position?: string | null, subdivision?: string | 
 }
 
 function canWrite(role: string, position?: string | null, subdivision?: string | null, division?: string | null) {
-  return canRead(role, position, subdivision, division) && canMutateMenu(role, MENU_KEY)
+  return canRead(role, position, subdivision, division) && canMutateMenu(role, MENU_KEY, position, subdivision, division)
 }
 
 function forbiddenResponse() {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Download, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
+import { formatReportDate, getReportWeekday, toReportDateKey } from '@/lib/report-date'
 
 const numericFields = [
   { key: 'totalChat', label: 'Total Chat', percent: false },
@@ -31,7 +32,6 @@ const now = new Date()
 const localDate = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const inputClass =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
 
@@ -56,12 +56,11 @@ function emptyForm(date: string): FormState {
 }
 
 function weekday(date: string) {
-  return dayNames[new Date(`${date}T00:00:00`).getDay()]
+  return getReportWeekday(date)
 }
 
 function displayDate(date: string) {
-  const [year, month, day] = date.split('-')
-  return `${day}/${month}/${year}`
+  return formatReportDate(date)
 }
 
 export function CsDailyReportView({ readOnly = false }: { readOnly?: boolean }) {
@@ -86,7 +85,11 @@ export function CsDailyReportView({ readOnly = false }: { readOnly?: boolean }) 
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Gagal memuat laporan.')
-      setRows(data)
+      setRows(
+        Array.isArray(data)
+          ? data.map((row: CsDailyReport) => ({ ...row, date: toReportDateKey(row.date) }))
+          : [],
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat laporan.')
     } finally {

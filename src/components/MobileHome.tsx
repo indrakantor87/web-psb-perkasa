@@ -12,6 +12,7 @@ type Props = {
   mobileOnly?: boolean
   position?: string | null
   subdivision?: string | null
+  division?: string | null
 }
 
 export function MobileHome({
@@ -22,12 +23,13 @@ export function MobileHome({
   mobileOnly = true,
   position,
   subdivision,
+  division,
 }: Props) {
   const firstName = userName.trim().split(/\s+/)[0] || 'Pengguna'
   const roleLabel = getRoleLabel(userRole)
   const roleDivision = getDivisionFromRole(userRole)
 
-  const shortcuts = getMobileShortcuts(userRole, position, subdivision)
+  const shortcuts = getMobileShortcuts(userRole, position, subdivision, division)
   const showPsbSummary = showPsbSummaryOverride ?? canShowMobilePsbSummary(userRole)
 
   const stats = [

@@ -12,7 +12,13 @@ export default async function SalesDailyReportPage() {
     redirect('/')
   }
 
-  const readOnly = !canMutateMenu(session.user.role, 'sales-report')
+  const readOnly = !canMutateMenu(
+    session.user.role,
+    'sales-report',
+    session.user.position,
+    session.user.subdivision,
+    session.user.division
+  )
 
   return (
     <div className="space-y-4 sm:space-y-6">

@@ -10,5 +10,17 @@ export default async function NocDailyReportPage() {
   if (!session) redirect('/login')
   if (!canAccessMenu(session.user.role, 'noc-report')) redirect('/')
 
-  return <NocDailyReportView readOnly={!canMutateMenu(session.user.role, 'noc-report')} />
+  return (
+    <NocDailyReportView
+      readOnly={
+        !canMutateMenu(
+          session.user.role,
+          'noc-report',
+          session.user.position,
+          session.user.subdivision,
+          session.user.division
+        )
+      }
+    />
+  )
 }

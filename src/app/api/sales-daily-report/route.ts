@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (!canAccessMenu(session.user.role, MENU_KEY, session.user.position, session.user.subdivision, session.user.division) ||
-      !canMutateMenu(session.user.role, MENU_KEY)) {
+      !canMutateMenu(session.user.role, MENU_KEY, session.user.position, session.user.subdivision, session.user.division)) {
     return forbiddenResponse()
   }
 

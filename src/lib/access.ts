@@ -17,8 +17,19 @@ export type AppMenuKey =
   | 'cs-report'
   | 'sales-report'
   | 'noc-report'
+  | 'manager-reports'
   | 'hr'
   | 'settings'
+
+/**
+ * Menu laporan harian per divisi. Hanya tim pemilik laporan yang melihat
+ * tautannya, dan Manager Pemasaran & Pelayanan hanya dapat membacanya.
+ */
+export const REPORT_MENU_KEYS = ['cs-report', 'noc-report', 'laporan', 'sales-report'] as const
+
+export function isReportMenu(menu: AppMenuKey) {
+  return (REPORT_MENU_KEYS as readonly AppMenuKey[]).includes(menu)
+}
 
 export type AppSettingsKey =
   | 'areas'
@@ -263,6 +274,8 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return '/sales-daily-report'
     case 'noc-report':
       return '/noc-daily-report'
+    case 'manager-reports':
+      return '/manager-reports'
     case 'hr':
       return '/hr'
   }
@@ -408,6 +421,10 @@ function getAccessibleMenus(
     // Trouble Ticket (seperti NOC) tanpa memandang role dasar akun.
     menus.add('list')
     menus.add('trouble-ticket')
+    // Menu laporan gabungan: membaca keempat laporan divisi (CS, NOC, Digital
+    // Creator, Penjualan) hanya lewat satu menu khusus ini.
+    for (const reportMenu of REPORT_MENU_KEYS) menus.add(reportMenu)
+    menus.add('manager-reports')
   }
   if (isSalesSupervisor(roleUpper, position, subdivision, division)) {
     menus.add('dashboard')
@@ -437,16 +454,20 @@ export function canShowMenuInNavigation(
   division?: string | null
 ) {
   const roleUpper = normalizeRole(role)
+  const isReportsManager = isMarketingServiceManager(role, position, division)
 
   switch (menu) {
     case 'cs-report':
-      return roleUpper === 'CS' || roleUpper === 'ADMIN_CS'
+      return !isReportsManager && (roleUpper === 'CS' || roleUpper === 'ADMIN_CS')
     case 'noc-report':
-      return roleUpper === 'NOC'
+      return !isReportsManager && roleUpper === 'NOC'
     case 'laporan':
-      return roleUpper === 'CREATOR_DIGITAL'
+      return !isReportsManager && roleUpper === 'CREATOR_DIGITAL'
     case 'sales-report':
-      return isSalesSupervisor(roleUpper, position, subdivision, division)
+      return !isReportsManager && isSalesSupervisor(roleUpper, position, subdivision, division)
+    case 'manager-reports':
+      // Menu laporan gabungan khusus Manager Pemasaran & Pelayanan.
+      return isReportsManager
     default:
       return canAccessMenu(role, menu, position, subdivision, division)
   }
@@ -534,7 +555,13 @@ export function canMutateSettingsPage(
   return false
 }
 
-export function canMutateMenu(role: string | null | undefined, menu: AppMenuKey) {
+export function canMutateMenu(
+  role: string | null | undefined,
+  menu: AppMenuKey,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
   const roleUpper = normalizeRole(role)
 
   // Semua role yang memiliki akses Daily Activity dapat menginput aktivitasnya,
@@ -542,6 +569,10 @@ export function canMutateMenu(role: string | null | undefined, menu: AppMenuKey)
   if (menu === 'daily-activity') return true
 
   if (isReadOnlyRole(roleUpper)) return false
+
+  // Manager Pemasaran & Pelayanan hanya boleh membaca keempat laporan divisi.
+  if (isReportMenu(menu) && isMarketingServiceManager(role, position, division)) return false
+
   if (isAdminRole(roleUpper)) return true
 
   switch (menu) {

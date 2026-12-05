@@ -185,6 +185,59 @@ test('navigation shows report menus only to their assigned teams', () => {
   assert.equal(canAccessMenu('ADMIN', 'laporan'), true)
 })
 
+test('menu laporan gabungan hanya tersedia untuk Manager Pemasaran dan Pelayanan', () => {
+  const role = 'NOC'
+  const position = 'Manager'
+  const division = 'Pemasaran dan Pelayanan'
+  const reportMenus = ['cs-report', 'noc-report', 'laporan', 'sales-report'] as const
+
+  // Manager dapat membaca keempat laporan divisi lewat satu menu gabungan.
+  for (const menu of [...reportMenus, 'manager-reports'] as const) {
+    assert.equal(canAccessMenu(role, menu, position, null, division), true, `manager should read ${menu}`)
+  }
+  // Hanya baca: keempat laporan divisi tidak dapat diubah manager.
+  for (const menu of reportMenus) {
+    assert.equal(canMutateMenu(role, menu, position, null, division), false, `manager must not mutate ${menu}`)
+  }
+
+  // Navigasi: menu laporan lama disembunyikan, hanya menu gabungan ditampilkan.
+  for (const menu of reportMenus) {
+    assert.equal(
+      canShowMenuInNavigation(role, menu, position, null, division),
+      false,
+      `manager must not see the ${menu} link`,
+    )
+  }
+  assert.equal(canShowMenuInNavigation(role, 'manager-reports', position, null, division), true)
+
+  // Menu ini eksklusif: role lain tidak melihat maupun mengaksesnya.
+  for (const otherRole of APP_ROLE_VALUES) {
+    assert.equal(
+      canShowMenuInNavigation(otherRole, 'manager-reports'),
+      false,
+      `${otherRole} must not see the manager report menu`,
+    )
+  }
+  for (const otherRole of [
+    'ADMIN',
+    'DEVELOPER',
+    'PRIORITY',
+    'TEKNISI',
+    'TROUBLESHOOTS',
+    'DISMANTLE',
+    'HR',
+    'FINANCE',
+    'GENERAL_AFFAIR',
+    'OPERASIONAL',
+  ] as const) {
+    assert.equal(
+      canAccessMenu(otherRole, 'manager-reports', 'Manager', null, 'Pemasaran dan Pelayanan'),
+      false,
+      `${otherRole} must not access the manager report menu`,
+    )
+  }
+})
+
 test('Manager Pemasaran dan Pelayanan mendapat dashboard khusus', () => {
   assert.equal(isMarketingServiceManager('MARKETING', 'Manager', 'Pemasaran dan Pelayanan'), true)
   assert.equal(

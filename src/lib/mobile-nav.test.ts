@@ -125,6 +125,27 @@ test('pintasan laporan mobile hanya muncul untuk tim pemilik laporan', () => {
   )
 })
 
+test('pintasan laporan gabungan hanya untuk Manager Pemasaran dan Pelayanan', () => {
+  const shortcuts = getMobileShortcuts('NOC', 'Manager', null, 'Pemasaran dan Pelayanan').map((item) => item.key)
+  assert.ok(shortcuts.includes('manager-reports'), 'manager must see the combined report shortcut')
+  for (const key of ['cs-report', 'noc-report', 'laporan', 'sales-report']) {
+    assert.equal(shortcuts.includes(key), false, `manager must not see the ${key} shortcut`)
+  }
+  assert.equal(
+    getMobilePrimaryLinks('NOC', 'Manager', null, 'Pemasaran dan Pelayanan')[0]?.key,
+    'manager-reports',
+    'the combined report should be the manager primary shortcut',
+  )
+
+  for (const role of APP_ROLE_VALUES) {
+    assert.equal(
+      getMobileShortcuts(role).some((item) => item.key === 'manager-reports'),
+      false,
+      `${role} must not see the combined report shortcut`,
+    )
+  }
+})
+
 test('Beranda menyertakan Daily Activity sesuai jabatan dan sub divisi', () => {
   assert.ok(getMobileShortcuts('OPERASIONAL', 'Manager').some((item) => item.key === 'daily-activity'))
   assert.ok(getMobileShortcuts('GENERAL_AFFAIR', null, 'Legal').some((item) => item.key === 'daily-activity'))

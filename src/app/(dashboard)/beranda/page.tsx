@@ -17,6 +17,7 @@ export default async function TechnicianHomePage() {
       userRole={userRole}
       position={session.user.position}
       subdivision={session.user.subdivision}
+      division={session.user.division}
       statusCounts={{ total: 0, open: 0, close: 0, on_progress: 0 }}
       showPsbSummaryOverride={false}
       mobileOnly={isNoc}
