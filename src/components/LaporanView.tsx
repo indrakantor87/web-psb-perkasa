@@ -1,20 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { format } from 'date-fns'
-import {
-  Plus,
-  X,
-  Edit3,
-  Trash2,
-  Download,
-  Upload,
-  FileText,
-  Loader2,
-} from 'lucide-react'
-import { Card, cardClassName } from '@/components/ui/Card'
+import { CalendarDays, Download, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
+import { Card } from '@/components/ui/Card'
 
-interface ReportItem {
+type DigitalCreatorReport = {
   id: number
   date: string
   ratingGoogleMaps: number | null
@@ -30,704 +20,558 @@ interface ReportItem {
   kendalaTeknis: string | null
   kendalaNonTeknis: string | null
   keterangan: string | null
-  createdById: number | null
-  createdBy: { id: number; name: string; username: string } | null
-  createdAt: string
-  updatedAt: string
 }
 
-interface LaporanViewProps {
-  userRole: string
+type FormState = {
+  date: string
+  ratingGoogleMaps: string
+  followersInstagram: string
+  posterProduksi: string
+  posterPosting: string
+  videoProduksi: string
+  videoPosting: string
+  highPerformingIg: string
+  highPerformingTiktok: string
+  messageIg: string
+  messageGoogleReview: string
+  kendalaTeknis: string
+  kendalaNonTeknis: string
+  keterangan: string
 }
 
+const MONTHS = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+]
 const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 
-function weekLabelOf(dateStr: string): string {
-  const d = new Date(dateStr + 'T00:00:00')
-  const day = d.getDate()
-  return `Minggu ${Math.floor((day - 1) / 7) + 1}`
+const COUNT_FIELDS = [
+  'posterProduksi', 'posterPosting', 'videoProduksi', 'videoPosting',
+] as const
+type CountField = (typeof COUNT_FIELDS)[number]
+
+const now = new Date()
+const localDate = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+
+const inputClass =
+  'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+const thClass = 'border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap'
+const tdClass = 'border border-line px-2 py-2 text-center text-xs text-ink whitespace-nowrap'
+
+function emptyForm(date: string): FormState {
+  return {
+    date,
+    ratingGoogleMaps: '',
+    followersInstagram: '',
+    posterProduksi: '',
+    posterPosting: '',
+    videoProduksi: '',
+    videoPosting: '',
+    highPerformingIg: '',
+    highPerformingTiktok: '',
+    messageIg: '',
+    messageGoogleReview: '',
+    kendalaTeknis: '',
+    kendalaNonTeknis: '',
+    keterangan: '',
+  }
 }
 
-function dayNameOf(dateStr: string): string {
-  const d = new Date(dateStr + 'T00:00:00')
-  return DAY_NAMES[d.getDay()]
+function weekday(date: string) {
+  return DAY_NAMES[new Date(`${date}T00:00:00`).getDay()]
 }
 
-function formatDateDisplay(dateStr: string): string {
-  return format(new Date(dateStr + 'T00:00:00'), 'dd/MM/yyyy')
+function displayDate(date: string) {
+  const [year, month, day] = date.split('-')
+  return `${day}/${month}/${year}`
 }
 
-function displayNum(v: number | null): string {
-  return v === null || v === undefined ? '-' : String(v)
+function formatNumber(value: number | null | undefined, decimals = 0) {
+  if (value === null || value === undefined) return '-'
+  return new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value)
 }
 
-function displayText(v: string | null): string {
-  return v && v.trim() ? v : '-'
+function displayValue(value: number | null | undefined, decimals = 0) {
+  if (value === null || value === undefined || value === 0) return '-'
+  return formatNumber(value, decimals)
 }
 
-const emptyForm = {
-  date: format(new Date(), 'yyyy-MM-dd'),
-  ratingGoogleMaps: '',
-  followersInstagram: '',
-  posterProduksi: '',
-  posterPosting: '',
-  videoProduksi: '',
-  videoPosting: '',
-  highPerformingIg: '',
-  highPerformingTiktok: '',
-  messageIg: '',
-  messageGoogleReview: '',
-  kendalaTeknis: '',
-  kendalaNonTeknis: '',
-  keterangan: '',
+function getMonthLabel(month: string) {
+  const [year, monthNum] = month.split('-').map(Number)
+  return `${MONTHS[monthNum - 1]} ${year}`
 }
 
-type FormState = typeof emptyForm
+function monthRange(month: string) {
+  const [year, monthNum] = month.split('-').map(Number)
+  const start = `${year}-${String(monthNum).padStart(2, '0')}-01`
+  const lastDay = new Date(year, monthNum, 0).getDate()
+  const end = `${year}-${String(monthNum).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+  return { start, end }
+}
 
-const INPUT_CLASS =
-  'w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white'
-const LABEL_CLASS = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400'
-
-export function LaporanView({ userRole }: LaporanViewProps) {
+export function LaporanView({ userRole }: { userRole: string }) {
   const roleUpper = (userRole || '').toUpperCase()
-  const canMutate = roleUpper === 'CREATOR_DIGITAL' || roleUpper === 'ADMIN' || roleUpper === 'DEVELOPER'
+  const readOnly = !(roleUpper === 'CREATOR_DIGITAL' || roleUpper === 'ADMIN' || roleUpper === 'DEVELOPER')
 
-  const [items, setItems] = useState<ReportItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [month, setMonth] = useState(currentMonth)
+  const [rows, setRows] = useState<DigitalCreatorReport[]>([])
+  const [form, setForm] = useState<FormState>(emptyForm(localDate(now)))
   const [editId, setEditId] = useState<number | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [form, setForm] = useState<FormState>(emptyForm)
-
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [isOpen, setIsOpen] = useState(false)
+  const importInputRef = useRef<HTMLInputElement>(null)
 
-  const fetchData = useCallback(async () => {
+  const loadRows = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const res = await fetch('/api/laporan')
-      if (!res.ok) throw new Error('Gagal memuat data')
-      const data = await res.json()
-      setItems(data)
+      const { start, end } = monthRange(month)
+      const response = await fetch(`/api/laporan?startDate=${start}&endDate=${end}`, {
+        cache: 'no-store',
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Gagal memuat laporan.')
+      setRows(Array.isArray(data) ? data : [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat data')
+      setError(err instanceof Error ? err.message : 'Gagal memuat laporan.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [month])
 
   useEffect(() => {
-    fetchData()
-  }, [fetchData])
+    void loadRows()
+  }, [loadRows])
+
+  const totals = useMemo(() => {
+    const result = Object.fromEntries(COUNT_FIELDS.map((key) => [key, 0])) as Record<CountField, number>
+    let ratingSum = 0
+    let ratingCount = 0
+    for (const row of rows) {
+      for (const key of COUNT_FIELDS) result[key] += Number(row[key] || 0)
+      if (row.ratingGoogleMaps !== null && row.ratingGoogleMaps !== undefined) {
+        ratingSum += row.ratingGoogleMaps
+        ratingCount++
+      }
+    }
+    const averageRating = ratingCount ? ratingSum / ratingCount : 0
+    return { ...result, averageRating }
+  }, [rows])
 
   const openCreate = () => {
-    setForm({ ...emptyForm, date: format(new Date(), 'yyyy-MM-dd') })
     setEditId(null)
-    setIsModalOpen(true)
+    setForm(emptyForm(month === currentMonth ? localDate(now) : `${month}-01`))
+    setError('')
+    setNotice('')
+    setIsOpen(true)
   }
 
-  const openEdit = (item: ReportItem) => {
-    setForm({
-      date: item.date,
-      ratingGoogleMaps: item.ratingGoogleMaps !== null ? String(item.ratingGoogleMaps) : '',
-      followersInstagram: item.followersInstagram !== null ? String(item.followersInstagram) : '',
-      posterProduksi: item.posterProduksi !== null ? String(item.posterProduksi) : '',
-      posterPosting: item.posterPosting !== null ? String(item.posterPosting) : '',
-      videoProduksi: item.videoProduksi !== null ? String(item.videoProduksi) : '',
-      videoPosting: item.videoPosting !== null ? String(item.videoPosting) : '',
-      highPerformingIg: item.highPerformingIg !== null ? String(item.highPerformingIg) : '',
-      highPerformingTiktok: item.highPerformingTiktok !== null ? String(item.highPerformingTiktok) : '',
-      messageIg: item.messageIg !== null ? String(item.messageIg) : '',
-      messageGoogleReview: item.messageGoogleReview !== null ? String(item.messageGoogleReview) : '',
-      kendalaTeknis: item.kendalaTeknis ?? '',
-      kendalaNonTeknis: item.kendalaNonTeknis ?? '',
-      keterangan: item.keterangan ?? '',
-    })
-    setEditId(item.id)
-    setIsModalOpen(true)
+  const openEdit = (row: DigitalCreatorReport) => {
+    const next = emptyForm(row.date)
+    next.ratingGoogleMaps = row.ratingGoogleMaps !== null ? String(row.ratingGoogleMaps) : ''
+    next.followersInstagram = row.followersInstagram !== null ? String(row.followersInstagram) : ''
+    next.posterProduksi = row.posterProduksi !== null ? String(row.posterProduksi) : ''
+    next.posterPosting = row.posterPosting !== null ? String(row.posterPosting) : ''
+    next.videoProduksi = row.videoProduksi !== null ? String(row.videoProduksi) : ''
+    next.videoPosting = row.videoPosting !== null ? String(row.videoPosting) : ''
+    next.highPerformingIg = row.highPerformingIg !== null ? String(row.highPerformingIg) : ''
+    next.highPerformingTiktok = row.highPerformingTiktok !== null ? String(row.highPerformingTiktok) : ''
+    next.messageIg = row.messageIg !== null ? String(row.messageIg) : ''
+    next.messageGoogleReview = row.messageGoogleReview !== null ? String(row.messageGoogleReview) : ''
+    next.kendalaTeknis = row.kendalaTeknis ?? ''
+    next.kendalaNonTeknis = row.kendalaNonTeknis ?? ''
+    next.keterangan = row.keterangan ?? ''
+    setEditId(row.id)
+    setForm(next)
+    setError('')
+    setNotice('')
+    setIsOpen(true)
   }
 
-  const handleDelete = async (item: ReportItem) => {
-    if (!confirm(`Hapus laporan tanggal ${formatDateDisplay(item.date)}?`)) return
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setNotice('')
     try {
-      const res = await fetch(`/api/laporan/${item.id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('Gagal menghapus')
-      setItems((prev) => prev.filter((i) => i.id !== item.id))
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal menghapus')
-    }
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsSubmitting(true)
-    try {
-      const url = editId ? `/api/laporan/${editId}` : '/api/laporan'
-      const method = editId ? 'PUT' : 'POST'
-      const res = await fetch(url, {
-        method,
+      const response = await fetch(editId ? `/api/laporan/${editId}` : '/api/laporan', {
+        method: editId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       })
-      if (!res.ok) throw new Error('Gagal menyimpan')
-      setIsModalOpen(false)
-      fetchData()
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Gagal menyimpan laporan.')
+      setIsOpen(false)
+      setNotice(editId ? 'Laporan berhasil diperbarui.' : 'Laporan berhasil ditambahkan.')
+      await loadRows()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal menyimpan')
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan laporan.')
     } finally {
-      setIsSubmitting(false)
+      setSaving(false)
     }
   }
 
-  const handleExport = async () => {
-    if (isExporting || items.length === 0) return
+  const remove = async (row: DigitalCreatorReport) => {
+    if (!window.confirm(`Hapus laporan tanggal ${displayDate(row.date)}?`)) return
+    setError('')
+    setNotice('')
+    try {
+      const response = await fetch(`/api/laporan/${row.id}`, { method: 'DELETE' })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Gagal menghapus laporan.')
+      setRows((current) => current.filter((item) => item.id !== row.id))
+      setNotice('Laporan berhasil dihapus.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus laporan.')
+    }
+  }
+
+  const exportExcel = async () => {
+    if (!rows.length || isExporting) return
     setIsExporting(true)
+    setError('')
     try {
       const XLSX = await import('xlsx')
-      const rows = items.map((item) => ({
-        Minggu: weekLabelOf(item.date),
-        Hari: dayNameOf(item.date),
-        'Tanggal/Bulan/Tahun': formatDateDisplay(item.date),
-        'Rating Google Maps': item.ratingGoogleMaps ?? '',
-        'Followers Instagram': item.followersInstagram ?? '',
-        'Poster Produksi': item.posterProduksi ?? '',
-        'Poster Posting': item.posterPosting ?? '',
-        'Video Produksi': item.videoProduksi ?? '',
-        'Video Posting': item.videoPosting ?? '',
-        'Konten Performa Tinggi IG': item.highPerformingIg ?? '',
-        'Konten Performa Tinggi TikTok': item.highPerformingTiktok ?? '',
-        'Message IG': item.messageIg ?? '',
-        'Message Google Review': item.messageGoogleReview ?? '',
-        'Kendala Teknis': item.kendalaTeknis ?? '',
-        'Kendala Non-Teknis': item.kendalaNonTeknis ?? '',
-        Keterangan: item.keterangan ?? '',
+      const exportRows = rows.map((row) => ({
+        Hari: weekday(row.date),
+        'Tanggal/Bulan/Tahun': displayDate(row.date),
+        'Rating Google Maps': row.ratingGoogleMaps ?? '',
+        'Followers Instagram': row.followersInstagram ?? '',
+        'Poster Produksi': row.posterProduksi ?? '',
+        'Poster Posting': row.posterPosting ?? '',
+        'Video Produksi': row.videoProduksi ?? '',
+        'Video Posting': row.videoPosting ?? '',
+        'Konten IG': row.highPerformingIg ?? '',
+        'Konten TikTok': row.highPerformingTiktok ?? '',
+        'Message IG': row.messageIg ?? '',
+        'Message Google Review': row.messageGoogleReview ?? '',
+        'Kendala Teknis': row.kendalaTeknis ?? '',
+        'Kendala Non-Teknis': row.kendalaNonTeknis ?? '',
+        Keterangan: row.keterangan ?? '',
       }))
-      const worksheet = XLSX.utils.json_to_sheet(rows)
+      exportRows.push({
+        Hari: 'TOTAL',
+        'Tanggal/Bulan/Tahun': '',
+        'Rating Google Maps': Number(totals.averageRating.toFixed(1)),
+        'Followers Instagram': '',
+        'Poster Produksi': totals.posterProduksi,
+        'Poster Posting': totals.posterPosting,
+        'Video Produksi': totals.videoProduksi,
+        'Video Posting': totals.videoPosting,
+        'Konten IG': '',
+        'Konten TikTok': '',
+        'Message IG': '',
+        'Message Google Review': '',
+        'Kendala Teknis': '',
+        'Kendala Non-Teknis': '',
+        Keterangan: '',
+      })
+      const worksheet = XLSX.utils.json_to_sheet(exportRows)
       const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Laporan')
-      XLSX.writeFile(workbook, `Laporan-Creator-Digital-${format(new Date(), 'yyyyMMdd')}.xlsx`)
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Monitoring Digital Creator')
+      XLSX.writeFile(workbook, `Laporan-Digital-Creator-${month}.xlsx`)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal export data')
+      setError(err instanceof Error ? err.message : 'Gagal mengekspor laporan.')
     } finally {
       setIsExporting(false)
     }
   }
 
-  const handleImportClick = () => fileInputRef.current?.click()
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+  const importExcel = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
     if (!file) return
     setIsImporting(true)
+    setError('')
+    setNotice('')
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch('/api/laporan/import', { method: 'POST', body: fd })
-      const result = await res.json()
-      if (!res.ok) throw new Error(result.error || 'Gagal import')
-      alert(result.message || 'Import selesai')
-      fetchData()
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await fetch('/api/laporan/import', { method: 'POST', body: formData })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Gagal mengimpor laporan.')
+      await loadRows()
+      setNotice(result.message || 'Import laporan selesai.')
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal import')
+      setError(err instanceof Error ? err.message : 'Gagal mengimpor laporan.')
     } finally {
       setIsImporting(false)
-      if (fileInputRef.current) fileInputRef.current.value = ''
+      event.target.value = ''
     }
   }
 
-  // Build grouped rows for merged-cell display
-  const tableRows = useMemo(() => {
-    return items.map((item, idx) => {
-      const week = weekLabelOf(item.date)
-      const day = dayNameOf(item.date)
-      const prevWeek = idx > 0 ? weekLabelOf(items[idx - 1].date) : null
-      const prevDay = idx > 0 ? dayNameOf(items[idx - 1].date) : null
-      const prevDate = idx > 0 ? items[idx - 1].date : null
-
-      // Count how many consecutive rows share the same week label
-      let weekSpan = 1
-      for (let i = idx + 1; i < items.length; i++) {
-        if (weekLabelOf(items[i].date) === week) weekSpan++
-        else break
-      }
-      let daySpan = 1
-      for (let i = idx + 1; i < items.length; i++) {
-        if (items[i].date === item.date) daySpan++
-        else break
-      }
-
-      return {
-        item,
-        showWeek: prevWeek !== week,
-        weekSpan,
-        showDay: prevDay !== day || prevDate !== item.date,
-        daySpan,
-      }
-    })
-  }, [items])
-
-  const thClass =
-    'border border-gray-300 bg-gray-100 px-3 py-2 text-center text-xs font-semibold text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 whitespace-nowrap'
+  const columnCount = 15 + (readOnly ? 0 : 1)
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-ink">Laporan Creator Digital</h1>
-          <p className="text-sm text-ink-muted">Rekap harian performa konten, rating, followers, dan kendala.</p>
+          <h1 className="text-2xl font-bold text-ink">Monitoring Harian Digital Creator</h1>
+          <p className="mt-1 text-sm text-ink-muted">Rekap harian rating, followers, produksi konten, message, dan kendala.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            className="hidden"
-            onChange={handleImportFile}
-          />
-          {canMutate && (
-            <button
-              onClick={handleImportClick}
-              disabled={isImporting}
-              className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-            >
-              {isImporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              Import Excel
-            </button>
-          )}
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
+            <CalendarDays className="h-4 w-4 text-ink-muted" />
+            <span className="sr-only">Pilih bulan laporan</span>
+            <input
+              type="month"
+              aria-label="Pilih bulan laporan"
+              value={month}
+              onChange={(event) => setMonth(event.target.value || currentMonth)}
+              className="bg-transparent font-semibold text-ink outline-none"
+            />
+          </label>
           <button
-            onClick={handleExport}
-            disabled={isExporting || items.length === 0}
-            className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+            type="button"
+            onClick={() => void exportExcel()}
+            disabled={!rows.length || isExporting}
+            className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
           >
             {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Export Excel
           </button>
-          {canMutate && (
+          {!readOnly && (
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                aria-label="Pilih file Excel laporan Digital Creator"
+                onChange={importExcel}
+              />
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                disabled={isImporting}
+                className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
+              >
+                {isImporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {isImporting ? 'Mengimpor...' : 'Import Excel'}
+              </button>
+            </>
+          )}
+          {!readOnly && (
             <button
+              type="button"
               onClick={openCreate}
-              className="inline-flex items-center gap-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
-              <Plus className="h-4 w-4" />
-              Tambah Laporan
+              <Plus className="h-4 w-4" /> Tambah Laporan
             </button>
           )}
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-md border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </div>
-      )}
+      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">{notice}</p>}
 
-      <Card className={cardClassName({ className: 'overflow-x-auto' })}>
-        {loading ? (
-          <div className="flex items-center justify-center py-12 text-ink-muted">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Memuat data...
-          </div>
-        ) : items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-16 text-ink-muted">
-            <FileText className="h-12 w-12 opacity-40" />
-            <p>Belum ada data laporan.</p>
-            {canMutate && (
-              <button
-                onClick={openCreate}
-                className="inline-flex items-center gap-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
-              >
-                <Plus className="h-4 w-4" /> Tambah Laporan
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-          <div className="hidden md:block">
-          <table className="w-full border-collapse text-sm">
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-[1600px] border-collapse text-sm">
             <thead>
               <tr>
-                <th rowSpan={2} className={thClass}>Minggu</th>
+                <th colSpan={columnCount} className="border border-blue-900 bg-blue-900 px-3 py-1 text-center text-base font-bold uppercase tracking-wide text-white">
+                  Form Monitoring Harian Digital Creator
+                </th>
+              </tr>
+              <tr>
+                <th colSpan={columnCount} className="border border-blue-700 bg-blue-600 px-3 py-1 text-center text-sm font-semibold text-white">
+                  Bulan {getMonthLabel(month)}
+                </th>
+              </tr>
+              <tr>
                 <th rowSpan={2} className={thClass}>Hari</th>
-                <th rowSpan={2} className={thClass}>Tanggal</th>
-                <th rowSpan={2} className={thClass}>Rating<br />Google Maps</th>
-                <th rowSpan={2} className={thClass}>Followers<br />Instagram</th>
+                <th rowSpan={2} className={thClass}>Tanggal/Bulan/Tahun</th>
+                <th rowSpan={2} className={thClass}>Rating Google Maps</th>
+                <th rowSpan={2} className={thClass}>Followers Instagram</th>
                 <th colSpan={2} className={thClass}>Poster</th>
                 <th colSpan={2} className={thClass}>Video</th>
-                <th colSpan={2} className={thClass}>Konten Performa Tinggi</th>
+                <th colSpan={2} className={thClass}>Konten</th>
                 <th colSpan={2} className={thClass}>Message</th>
                 <th colSpan={2} className={thClass}>Kendala</th>
                 <th rowSpan={2} className={thClass}>Keterangan</th>
-                {canMutate && <th rowSpan={2} className={thClass}>Aksi</th>}
+                {!readOnly && <th rowSpan={2} className={thClass}>Aksi</th>}
               </tr>
               <tr>
-                <th className={thClass}>Produksi</th>
-                <th className={thClass}>Posting</th>
-                <th className={thClass}>Produksi</th>
-                <th className={thClass}>Posting</th>
-                <th className={thClass}>IG</th>
-                <th className={thClass}>TikTok</th>
-                <th className={thClass}>IG</th>
-                <th className={thClass}>Google Review</th>
-                <th className={thClass}>Teknis</th>
-                <th className={thClass}>Non-Teknis</th>
+                {[
+                  'Produksi', 'Posting',
+                  'Produksi', 'Posting',
+                  'IG', 'TikTok',
+                  'IG', 'Google Review',
+                  'Teknis', 'Non-Teknis',
+                ].map((label, idx) => (
+                  <th key={idx} className={thClass}>{label}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {tableRows.map(({ item, showWeek, weekSpan, showDay, daySpan }) => (
-                <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                  {showWeek && (
-                    <td
-                      rowSpan={weekSpan}
-                      className="border border-gray-200 px-3 py-2 text-center align-middle font-medium text-gray-700 dark:border-gray-700 dark:text-gray-200"
-                    >
-                      {weekLabelOf(item.date)}
-                    </td>
-                  )}
-                  {showDay && (
-                    <td
-                      rowSpan={daySpan}
-                      className="border border-gray-200 px-3 py-2 text-center align-middle text-gray-700 dark:border-gray-700 dark:text-gray-200"
-                    >
-                      {dayNameOf(item.date)}
-                    </td>
-                  )}
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {formatDateDisplay(item.date)}
+              {loading ? (
+                <tr><td colSpan={columnCount} className="border border-line px-4 py-10 text-center text-ink-muted"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />Memuat laporan...</td></tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={columnCount} className="border border-line px-4 py-10 text-center text-ink-muted">
+                    Belum ada laporan untuk bulan {getMonthLabel(month)}.
+                    {!readOnly && (
+                      <button type="button" onClick={openCreate} className="ml-2 font-semibold text-blue-600 hover:underline">
+                        Tambah laporan
+                      </button>
+                    )}
                   </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.ratingGoogleMaps)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.followersInstagram)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.posterProduksi)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.posterPosting)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.videoProduksi)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.videoPosting)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.highPerformingIg)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.highPerformingTiktok)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.messageIg)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayNum(item.messageGoogleReview)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayText(item.kendalaTeknis)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-center text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayText(item.kendalaNonTeknis)}
-                  </td>
-                  <td className="border border-gray-200 px-3 py-2 text-left align-top text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                    {displayText(item.keterangan)}
-                  </td>
-                  {canMutate && (
-                    <td className="border border-gray-200 px-3 py-2 text-center align-middle whitespace-nowrap dark:border-gray-700">
+                </tr>
+              ) : rows.map((row) => (
+                <tr key={row.id} className="text-ink hover:bg-blue-50/60 dark:hover:bg-blue-950/20">
+                  <td className={tdClass}>{weekday(row.date)}</td>
+                  <td className={tdClass}>{displayDate(row.date)}</td>
+                  <td className={tdClass}>{displayValue(row.ratingGoogleMaps, 1)}</td>
+                  <td className={tdClass}>{displayValue(row.followersInstagram)}</td>
+                  <td className={tdClass}>{displayValue(row.posterProduksi)}</td>
+                  <td className={tdClass}>{displayValue(row.posterPosting)}</td>
+                  <td className={tdClass}>{displayValue(row.videoProduksi)}</td>
+                  <td className={tdClass}>{displayValue(row.videoPosting)}</td>
+                  <td className={tdClass}>{displayValue(row.highPerformingIg)}</td>
+                  <td className={tdClass}>{displayValue(row.highPerformingTiktok)}</td>
+                  <td className={tdClass}>{displayValue(row.messageIg)}</td>
+                  <td className={tdClass}>{displayValue(row.messageGoogleReview)}</td>
+                  <td className="max-w-40 whitespace-normal border border-line px-3 py-2 text-left text-xs text-ink">{row.kendalaTeknis || '-'}</td>
+                  <td className="max-w-40 whitespace-normal border border-line px-3 py-2 text-left text-xs text-ink">{row.kendalaNonTeknis || '-'}</td>
+                  <td className="max-w-80 whitespace-normal border border-line px-3 py-2 text-left text-xs text-ink">{row.keterangan || '-'}</td>
+                  {!readOnly && (
+                    <td className="border border-line px-2 py-2">
                       <div className="flex items-center justify-center gap-1">
-                        <button
-                          onClick={() => openEdit(item)}
-                          className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-brand-600 dark:text-gray-400 dark:hover:bg-gray-700"
-                          title="Edit"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item)}
-                          className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-700"
-                          title="Hapus"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <button type="button" onClick={() => openEdit(row)} aria-label={`Ubah laporan ${displayDate(row.date)}`} className="rounded-md p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30"><Pencil className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => void remove(row)} aria-label={`Hapus laporan ${displayDate(row.date)}`} className="rounded-md p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </td>
                   )}
                 </tr>
               ))}
+              {!loading && rows.length > 0 && (
+                <tr className="bg-yellow-300 font-bold text-slate-900">
+                  <td colSpan={2} className="border border-yellow-500 px-3 py-2 text-left">TOTAL</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{formatNumber(totals.averageRating, 1)}</td>
+                  <td className="border border-yellow-500" />
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.posterProduksi || '-'}</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.posterPosting || '-'}</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.videoProduksi || '-'}</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.videoPosting || '-'}</td>
+                  <td className="border border-yellow-500" />
+                  <td className="border border-yellow-500" />
+                  <td className="border border-yellow-500" />
+                  <td className="border border-yellow-500" />
+                  <td className="border border-yellow-500" />
+                  <td className="border border-yellow-500" />
+                  <td className="border border-yellow-500" />
+                  {!readOnly && <td className="border border-yellow-500" />}
+                </tr>
+              )}
             </tbody>
           </table>
-          </div>
-
-          <div className="space-y-3 p-3 md:hidden">
-            {tableRows.map(({ item }) => (
-              <div key={item.id} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 dark:border-gray-700">
-                  <div>
-                    <div className="text-sm font-semibold text-ink">{formatDateDisplay(item.date)}</div>
-                    <div className="text-xs text-ink-muted">{weekLabelOf(item.date)} · {dayNameOf(item.date)}</div>
-                  </div>
-                  {canMutate && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => openEdit(item)}
-                        className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-brand-600 dark:text-gray-400 dark:hover:bg-gray-700"
-                        title="Edit"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(item)}
-                        className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-700"
-                        title="Hapus"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Rating Google Maps</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.ratingGoogleMaps)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Followers Instagram</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.followersInstagram)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Poster Produksi</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.posterProduksi)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Poster Posting</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.posterPosting)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Video Produksi</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.videoProduksi)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Video Posting</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.videoPosting)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Performa Tinggi IG</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.highPerformingIg)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Performa Tinggi TikTok</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.highPerformingTiktok)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Message IG</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.messageIg)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Message Google Review</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayNum(item.messageGoogleReview)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Kendala Teknis</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayText(item.kendalaTeknis)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Kendala Non-Teknis</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayText(item.kendalaNonTeknis)}</span>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Keterangan</span>
-                    <span className="text-gray-700 dark:text-gray-200">{displayText(item.keterangan)}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          </>
-        )}
+        </div>
       </Card>
 
-      {/* Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl dark:bg-gray-900">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-ink">
-                {editId ? 'Edit Laporan' : 'Tambah Laporan'}
-              </h2>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="rounded p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
-              >
-                <X className="h-5 w-5" />
-              </button>
+      {isOpen && (
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setIsOpen(false) }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="laporan-form-title" className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-surface p-4 shadow-2xl sm:max-w-4xl sm:rounded-2xl sm:p-6">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h2 id="laporan-form-title" className="text-lg font-bold text-ink">{editId ? 'Ubah Laporan Digital Creator' : 'Tambah Laporan Digital Creator'}</h2>
+                <p className="mt-1 text-sm text-ink-muted">Satu laporan dapat dicatat untuk setiap tanggal.</p>
+              </div>
+              <button type="button" onClick={() => setIsOpen(false)} disabled={saving} aria-label="Tutup form" className="rounded-lg p-2 text-ink-muted hover:bg-surface-muted"><X className="h-5 w-5" /></button>
             </div>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className={LABEL_CLASS}>Tanggal</label>
-                <input
-                  type="date"
-                  value={form.date}
-                  onChange={(e) => setForm({ ...form, date: e.target.value })}
-                  required
-                  className={INPUT_CLASS}
-                />
-              </div>
+            <form onSubmit={save} className="space-y-5">
+              <label className="block text-sm font-medium text-ink">
+                Tanggal
+                <input type="date" required value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} className={`${inputClass} mt-1`} />
+              </label>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={LABEL_CLASS}>Rating Google Maps</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={form.ratingGoogleMaps}
-                    onChange={(e) => setForm({ ...form, ratingGoogleMaps: e.target.value })}
-                    placeholder="4.5"
-                    className={INPUT_CLASS}
-                  />
+              <section>
+                <h3 className="mb-3 text-sm font-bold text-ink">Rating &amp; Followers</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="text-sm font-medium text-ink">
+                    Rating Google Maps
+                    <input type="number" min="0" max="5" step="0.1" value={form.ratingGoogleMaps} onChange={(event) => setForm({ ...form, ratingGoogleMaps: event.target.value })} className={`${inputClass} mt-1`} />
+                  </label>
+                  <label className="text-sm font-medium text-ink">
+                    Followers Instagram
+                    <input type="number" min="0" step="1" value={form.followersInstagram} onChange={(event) => setForm({ ...form, followersInstagram: event.target.value })} className={`${inputClass} mt-1`} />
+                  </label>
                 </div>
-                <div>
-                  <label className={LABEL_CLASS}>Followers Instagram</label>
-                  <input
-                    type="number"
-                    value={form.followersInstagram}
-                    onChange={(e) => setForm({ ...form, followersInstagram: e.target.value })}
-                    placeholder="2429"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </div>
+              </section>
 
-              <div className="grid grid-cols-4 gap-3">
-                <div>
-                  <label className={LABEL_CLASS}>Poster Produksi</label>
-                  <input
-                    type="number"
-                    value={form.posterProduksi}
-                    onChange={(e) => setForm({ ...form, posterProduksi: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
+              <section>
+                <h3 className="mb-3 text-sm font-bold text-ink">Poster &amp; Video</h3>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { key: 'posterProduksi', label: 'Poster Produksi' },
+                    { key: 'posterPosting', label: 'Poster Posting' },
+                    { key: 'videoProduksi', label: 'Video Produksi' },
+                    { key: 'videoPosting', label: 'Video Posting' },
+                  ].map(({ key, label }) => (
+                    <label key={key} className="text-sm font-medium text-ink">
+                      {label}
+                      <input type="number" min="0" step="1" value={form[key as keyof FormState]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} className={`${inputClass} mt-1`} />
+                    </label>
+                  ))}
                 </div>
-                <div>
-                  <label className={LABEL_CLASS}>Poster Posting</label>
-                  <input
-                    type="number"
-                    value={form.posterPosting}
-                    onChange={(e) => setForm({ ...form, posterPosting: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className={LABEL_CLASS}>Video Produksi</label>
-                  <input
-                    type="number"
-                    value={form.videoProduksi}
-                    onChange={(e) => setForm({ ...form, videoProduksi: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className={LABEL_CLASS}>Video Posting</label>
-                  <input
-                    type="number"
-                    value={form.videoPosting}
-                    onChange={(e) => setForm({ ...form, videoPosting: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </div>
+              </section>
 
-              <div className="grid grid-cols-4 gap-3">
-                <div>
-                  <label className={LABEL_CLASS}>Performa IG</label>
-                  <input
-                    type="number"
-                    value={form.highPerformingIg}
-                    onChange={(e) => setForm({ ...form, highPerformingIg: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
+              <section>
+                <h3 className="mb-3 text-sm font-bold text-ink">Konten &amp; Message</h3>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { key: 'highPerformingIg', label: 'Konten IG' },
+                    { key: 'highPerformingTiktok', label: 'Konten TikTok' },
+                    { key: 'messageIg', label: 'Message IG' },
+                    { key: 'messageGoogleReview', label: 'Message Google Review' },
+                  ].map(({ key, label }) => (
+                    <label key={key} className="text-sm font-medium text-ink">
+                      {label}
+                      <input type="number" min="0" step="1" value={form[key as keyof FormState]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} className={`${inputClass} mt-1`} />
+                    </label>
+                  ))}
                 </div>
-                <div>
-                  <label className={LABEL_CLASS}>Performa TikTok</label>
-                  <input
-                    type="number"
-                    value={form.highPerformingTiktok}
-                    onChange={(e) => setForm({ ...form, highPerformingTiktok: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className={LABEL_CLASS}>Message IG</label>
-                  <input
-                    type="number"
-                    value={form.messageIg}
-                    onChange={(e) => setForm({ ...form, messageIg: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className={LABEL_CLASS}>Message Google Review</label>
-                  <input
-                    type="number"
-                    value={form.messageGoogleReview}
-                    onChange={(e) => setForm({ ...form, messageGoogleReview: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </div>
+              </section>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={LABEL_CLASS}>Kendala Teknis</label>
-                  <input
-                    type="text"
-                    value={form.kendalaTeknis}
-                    onChange={(e) => setForm({ ...form, kendalaTeknis: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
+              <section>
+                <h3 className="mb-3 text-sm font-bold text-ink">Kendala</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="text-sm font-medium text-ink">
+                    Kendala Teknis
+                    <input type="text" value={form.kendalaTeknis} onChange={(event) => setForm({ ...form, kendalaTeknis: event.target.value })} className={`${inputClass} mt-1`} />
+                  </label>
+                  <label className="text-sm font-medium text-ink">
+                    Kendala Non-Teknis
+                    <input type="text" value={form.kendalaNonTeknis} onChange={(event) => setForm({ ...form, kendalaNonTeknis: event.target.value })} className={`${inputClass} mt-1`} />
+                  </label>
                 </div>
-                <div>
-                  <label className={LABEL_CLASS}>Kendala Non-Teknis</label>
-                  <input
-                    type="text"
-                    value={form.kendalaNonTeknis}
-                    onChange={(e) => setForm({ ...form, kendalaNonTeknis: e.target.value })}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </div>
+              </section>
 
-              <div>
-                <label className={LABEL_CLASS}>Keterangan</label>
-                <textarea
-                  value={form.keterangan}
-                  onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
-                  rows={3}
-                  className={INPUT_CLASS}
-                />
-              </div>
+              <label className="block text-sm font-medium text-ink">
+                Keterangan
+                <textarea maxLength={2000} value={form.keterangan} onChange={(event) => setForm({ ...form, keterangan: event.target.value })} className={`${inputClass} mt-1 min-h-24 resize-y`} />
+              </label>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="inline-flex items-center gap-2 rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
-                >
-                  {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {editId ? 'Simpan' : 'Tambah'}
+              {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+              <div className="flex justify-end gap-2 border-t border-line pt-4">
+                <button type="button" onClick={() => setIsOpen(false)} disabled={saving} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink">Batal</button>
+                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {saving ? 'Menyimpan...' : 'Simpan Laporan'}
                 </button>
               </div>
             </form>
-          </div>
+          </section>
         </div>
       )}
     </div>
