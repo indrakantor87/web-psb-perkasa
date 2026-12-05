@@ -50,14 +50,17 @@ export function mapSalesDailyReportImportHeader(header: unknown): SalesDailyRepo
   if ((label.includes('PROSPEK') || label.includes('PROSPECT')) && label.includes('DATABASE')) return 'prospekDatabase'
   if (label.includes('AREA') && label.includes('PRODUKTIF')) return 'areaProduktif'
   if (label.includes('KENDALA')) return 'kendala'
-  if (label.includes('KOMUNITAS')) return 'komunitas'
-  if (label.includes('EVENT')) return 'eventName'
-  if (label.includes('DESA')) return 'perijinanDesa'
-  if (label.includes('STATUS')) return 'perijinanStatus'
+  if (label.includes('EVENT') && label.includes('KOMUNITAS')) return 'eventName'
+  if (label.includes('EVENT') && label.includes('DESA')) return 'komunitas'
+  if (label.includes('PERIJINAN') && label.includes('DESA')) return 'perijinanDesa'
   if (label.includes('RT') && (label.includes('TERCOVER') || label.includes('TERCAKUP'))) return 'rtTercover'
   if (label.includes('ONSITE')) return 'pengawalanOnsite'
   if (label.includes('ONCHAT') || label.includes('ON CHAT')) return 'pengawalanOnchat'
-  if (label.includes('TIDAK') && label.includes('PENGAWALAN')) return 'pengawalanTidak'
+  if (label.includes('TIDAK') && (label.includes('PENGAWALAN') || label === 'TIDAK')) return 'pengawalanTidak'
+  if (label.includes('STATUS')) return 'perijinanStatus'
+  if (label.includes('KOMUNITAS')) return 'komunitas'
+  if (label.includes('EVENT')) return 'eventName'
+  if (label.includes('DESA')) return 'perijinanDesa'
   return null
 }
 
@@ -76,6 +79,7 @@ export function parseSalesDailyReportDate(value: unknown): string | null {
 
   const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
   const localMatch = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/)
+  const namedMonthMatch = text.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/)
   let year: number
   let month: number
   let day: number
@@ -89,6 +93,24 @@ export function parseSalesDailyReportDate(value: unknown): string | null {
     month = Number(localMatch[2])
     year = Number(localMatch[3])
     if (year < 100) year += 2000
+  } else if (namedMonthMatch) {
+    const monthNames: Record<string, number> = {
+      januari: 1,
+      februari: 2,
+      maret: 3,
+      april: 4,
+      mei: 5,
+      juni: 6,
+      juli: 7,
+      agustus: 8,
+      september: 9,
+      oktober: 10,
+      november: 11,
+      desember: 12,
+    }
+    day = Number(namedMonthMatch[1])
+    month = monthNames[namedMonthMatch[2].toLowerCase()] ?? 0
+    year = Number(namedMonthMatch[3])
   } else {
     return null
   }

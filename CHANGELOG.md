@@ -25,6 +25,7 @@ Kategori perubahan:
 - Peta Jalur: tooltip jalur tidak lagi permanen (hanya muncul saat hover) untuk mengurangi beban DOM.
 
 ### Added
+- Laporan SPV Penjualan & Event Harian: impor Excel `.xlsx`, `.xls`, dan `.csv` dengan pemetaan header datar/bertingkat, validasi baris, dukungan tanggal Indonesia, serta pengabaian data bertanggal duplikat.
 - Modul **Monitoring Harian NOC & Troubleshoots** (`/noc-daily-report`) untuk role NOC, serta akses baca untuk Admin/Developer/Priority: tabel berkelompok Aktivasi, Ticket Troubleshoots, Ticket Preventive, Pengecekan, Hapus User, dan Keterangan; dilengkapi CRUD, filter bulanan, total otomatis, serta import dan ekspor Excel.
 - Dashboard khusus **SPV Penjualan** dengan target bulanan 20 PSB per marketing, KPI pencapaian, tren penjualan, pipeline flyer/database, performa tim marketing, laporan event, aktivitas terbaru, dan ekspor CSV.
 - Modul **Laporan Monitoring Harian CS** (`/cs-report`) untuk role CS dan Admin CS, serta akses baca untuk Admin/Developer/Priority: tabel monitoring komunikasi, kategori chat, status tiket Dismantle/PSB, persentase kelengkapan data, keterangan, CRUD, filter bulanan, dan import/export Excel.

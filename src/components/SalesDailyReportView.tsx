@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CalendarDays, Download, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarDays, Download, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 
 type SalesDailyReport = {
@@ -111,6 +111,8 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
   const [notice, setNotice] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
+  const [isImporting, setIsImporting] = useState(false)
+  const importInputRef = useRef<HTMLInputElement>(null)
 
   const loadRows = useCallback(async () => {
     setLoading(true)
@@ -276,6 +278,36 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
     }
   }
 
+  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    setIsImporting(true)
+    setError('')
+    setNotice('')
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await fetch('/api/sales-daily-report/import', {
+        method: 'POST',
+        body: formData,
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Gagal mengimpor laporan.')
+
+      await loadRows()
+      setNotice(result.message || 'Import laporan selesai.')
+      if (Array.isArray(result.errors) && result.errors.length) {
+        setError(result.errors.join(' '))
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengimpor laporan.')
+    } finally {
+      setIsImporting(false)
+      event.target.value = ''
+    }
+  }
+
   const thClass =
     'border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap'
   const tdClass =
@@ -291,6 +323,27 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
           <p className="text-sm text-ink-muted">Rekap harian flyer, prospek database, area produktif, event, perijinan, RT tercover, dan pengawalan.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && (
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                aria-label="Pilih file Excel laporan penjualan"
+                onChange={handleImport}
+              />
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                disabled={isImporting}
+                className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-50"
+              >
+                {isImporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {isImporting ? 'Mengimpor...' : 'Import Excel'}
+              </button>
+            </>
+          )}
           <label className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
             <CalendarDays className="h-4 w-4 text-ink-muted" />
             <span className="sr-only">Pilih bulan</span>
