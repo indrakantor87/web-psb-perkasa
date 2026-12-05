@@ -16,6 +16,7 @@ export type AppMenuKey =
   | 'laporan'
   | 'cs-report'
   | 'sales-report'
+  | 'noc-report'
   | 'hr'
   | 'settings'
 
@@ -221,6 +222,8 @@ export function getMenuDataDivision(menu: AppMenuKey, perspectiveDivision?: stri
       return 'CS_ADMIN'
     case 'sales-report':
       return 'PENJUALAN'
+    case 'noc-report':
+      return 'NOC_TROUBLESHOOTS'
     default:
       return division
   }
@@ -258,6 +261,8 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return '/cs-report'
     case 'sales-report':
       return '/sales-daily-report'
+    case 'noc-report':
+      return '/noc-daily-report'
     case 'hr':
       return '/hr'
   }
@@ -347,6 +352,7 @@ function getAccessibleMenus(
       'laporan',
       'cs-report',
       'sales-report',
+      'noc-report',
       'hr',
       'settings',
     ])
@@ -376,7 +382,7 @@ function getAccessibleMenus(
   } else if (roleUpper === 'CS' || roleUpper === 'ADMIN_CS') {
     menus = menuSet(['dashboard', 'input', 'list', 'isolir', 'dismantle', 'odp', 'trouble-ticket', 'cs-report'])
   } else if (roleUpper === 'NOC') {
-    menus = menuSet(['dashboard', 'list', 'dismantle', 'odp', 'jalur', 'trouble-ticket'])
+    menus = menuSet(['dashboard', 'list', 'dismantle', 'odp', 'jalur', 'trouble-ticket', 'noc-report'])
   } else if (roleUpper === 'CREATOR_DIGITAL') {
     menus = menuSet([
       'dashboard',
@@ -540,6 +546,8 @@ export function canMutateMenu(role: string | null | undefined, menu: AppMenuKey)
       return roleUpper === 'CS' || roleUpper === 'ADMIN_CS'
     case 'sales-report':
       return roleUpper === 'MARKETING'
+    case 'noc-report':
+      return roleUpper === 'NOC'
     case 'hr':
       return roleUpper === 'HR'
     default:

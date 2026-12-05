@@ -96,6 +96,14 @@ test('CS mendapat pintasan Laporan di navigasi mobile', () => {
   )
 })
 
+test('NOC mendapat pintasan Laporan NOC di navigasi mobile', () => {
+  assert.equal(
+    getMobilePrimaryLinks('NOC')[0]?.key,
+    'noc-report',
+    'NOC report should be a primary mobile shortcut',
+  )
+})
+
 test('Beranda menyertakan Daily Activity sesuai jabatan dan sub divisi', () => {
   assert.ok(getMobileShortcuts('OPERASIONAL', 'Manager').some((item) => item.key === 'daily-activity'))
   assert.ok(getMobileShortcuts('GENERAL_AFFAIR', null, 'Legal').some((item) => item.key === 'daily-activity'))

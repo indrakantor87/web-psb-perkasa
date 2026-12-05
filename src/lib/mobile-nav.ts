@@ -36,6 +36,7 @@ export const mobileMenuEntries: MobileMenuEntry[] = [
   { key: 'daily-activity', label: 'Daily Activity', shortLabel: 'Daily', detail: 'Rencana & laporan aktivitas harian', group: 'Operasional', activePath: '/daily-activity', icon: ClipboardList, tone: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' },
   { key: 'cs-report', label: 'Laporan CS', shortLabel: 'Laporan', detail: 'Monitoring harian Customer Service', group: 'Operasional', activePath: '/cs-report', icon: FileText, tone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' },
   { key: 'sales-report', label: 'Laporan Penjualan', shortLabel: 'Lap Penjualan', detail: 'Rekap harian penjualan & event', group: 'Operasional', activePath: '/sales-daily-report', icon: FileText, tone: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300' },
+  { key: 'noc-report', label: 'Laporan NOC', shortLabel: 'Lap NOC', detail: 'Monitoring harian NOC & Troubleshoots', group: 'Operasional', activePath: '/noc-daily-report', icon: FileText, tone: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' },
   { key: 'isolir', label: 'Isolir', detail: 'Kelola isolasi layanan', group: 'Operasional', activePath: '/isolir', icon: Ban, tone: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' },
   { key: 'dismantle', label: 'Dismantle', detail: 'Proses perangkat pelanggan', group: 'Operasional', activePath: '/dismantle', icon: Wrench, tone: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
   { key: 'odp', label: 'Port ODP', detail: 'Cek kapasitas dan pelanggan', group: 'Operasional', activePath: '/odp', icon: Wifi, tone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' },
@@ -53,6 +54,7 @@ export const MOBILE_PRIMARY_ORDER: MobileMenuKey[] = [
   'odp',
   'jalur',
   'cs-report',
+  'noc-report',
   'input',
   'content-calendar',
   'laporan',
@@ -101,7 +103,12 @@ export function getMobilePrimaryLinks(
   subdivision?: string | null,
   division?: string | null,
 ) {
-  return MOBILE_PRIMARY_ORDER
+  const primaryOrder =
+    normalizeRole(role) === 'NOC'
+      ? ['noc-report', ...MOBILE_PRIMARY_ORDER] as MobileMenuKey[]
+      : MOBILE_PRIMARY_ORDER
+
+  return primaryOrder
     .filter((key) => canAccessMenu(role, key, position, subdivision, division))
     .slice(0, 4)
     .map((key) => mobileMenuEntries.find((item) => item.key === key))

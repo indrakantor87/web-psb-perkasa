@@ -40,6 +40,7 @@ const menus = [
   'campaigns',
   'cs-report',
   'sales-report',
+  'noc-report',
   'hr',
   'settings',
 ] as const
@@ -256,6 +257,12 @@ test('CS and ADMIN_CS gain the operational dashboard without mutation rights', (
 test('NOC gains its read-only operational dashboard', () => {
   assert.equal(canAccessMenu('NOC', 'dashboard'), true)
   assert.equal(canMutateMenu('NOC', 'dashboard'), false)
+  assert.equal(canAccessMenu('NOC', 'noc-report'), true)
+  assert.equal(canMutateMenu('NOC', 'noc-report'), true)
+  assert.equal(canAccessMenu('TEKNISI', 'noc-report'), false)
+  assert.equal(canMutateMenu('TEKNISI', 'noc-report'), false)
+  assert.equal(canAccessMenu('PRIORITY', 'noc-report'), true)
+  assert.equal(canMutateMenu('PRIORITY', 'noc-report'), false)
 })
 
 test('legacy technician roles preserve TEKNISI menu and mutation access', () => {
