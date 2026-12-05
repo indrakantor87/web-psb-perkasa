@@ -75,8 +75,11 @@ function weekday(date: string) {
 }
 
 function displayDate(date: string) {
-  const [year, month, day] = date.split('-')
-  return `${day}/${month}/${year}`
+  return new Date(`${date}T00:00:00`).toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  })
 }
 
 function num(value: string) {
@@ -92,24 +95,9 @@ function displayText(value: string | null | undefined) {
   return value && value.trim() ? value : '-'
 }
 
-const PERIJINAN_STATUS_STYLES: Record<string, string> = {
-  'ACC': 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  'ACC!': 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  'PROSES': 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-  'PROSES!': 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-  'DI TOLAK': 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
-  'DI TOLAK!': 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
-}
-
-function perijinanStatusBadge(status: string) {
-  const trimmed = (status || '').trim().toUpperCase()
-  if (!trimmed) return <span className="text-ink-muted">-</span>
-  const style = PERIJINAN_STATUS_STYLES[trimmed] ?? 'bg-surface-muted text-ink-muted'
-  return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${style}`}>
-      {status}
-    </span>
-  )
+function monthLabel(month: string) {
+  const [year, monthNumber] = month.split('-').map(Number)
+  return `${MONTHS[monthNumber - 1]} ${year}`
 }
 
 export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean }) {
@@ -252,8 +240,8 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
         'Jumlah Prospek & Database': row.prospekDatabase ?? 0,
         'Area Produktif': row.areaProduktif ?? '',
         'Kendala Yang Dialami': row.kendala ?? '',
-        Event: row.eventName ?? '',
-        Komunitas: row.komunitas ?? '',
+        'Event Komunitas': row.eventName ?? '',
+        'Event Desa': row.komunitas ?? '',
         'Perijinan Desa': row.perijinanDesa ?? '',
         'Perijinan Status': row.perijinanStatus ?? '',
         'Jumlah RT Tercover': row.rtTercover ?? 0,
@@ -268,8 +256,8 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
         'Jumlah Prospek & Database': totals.prospekDatabase,
         'Area Produktif': '',
         'Kendala Yang Dialami': '',
-        Event: '',
-        Komunitas: '',
+        'Event Komunitas': '',
+        'Event Desa': '',
         'Perijinan Desa': '',
         'Perijinan Status': '',
         'Jumlah RT Tercover': totals.rtTercover,
@@ -289,7 +277,7 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
   }
 
   const thClass =
-    'border border-line bg-surface-muted px-2 py-2 text-center text-[11px] font-semibold text-ink-muted whitespace-nowrap'
+    'border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap'
   const tdClass =
     'border border-line px-2 py-2 text-center text-xs text-ink whitespace-nowrap'
   const tdLeftClass =
@@ -306,18 +294,13 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
           <label className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs">
             <CalendarDays className="h-4 w-4 text-ink-muted" />
             <span className="sr-only">Pilih bulan</span>
-            <select
+            <input
               aria-label="Pilih bulan laporan"
+              type="month"
               value={month}
-              onChange={(e) => setMonth(e.target.value)}
+              onChange={(e) => setMonth(e.target.value || currentMonth)}
               className="bg-transparent font-semibold text-ink outline-none"
-            >
-              {MONTHS.map((label, index) => (
-                <option key={label} value={`${currentMonth.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`}>
-                  {label} {currentMonth.slice(0, 4)}
-                </option>
-              ))}
-            </select>
+            />
           </label>
           <button
             type="button"
@@ -352,45 +335,36 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
         </div>
       )}
 
-      <Card className="overflow-x-auto">
-        {loading ? (
-          <div className="flex items-center justify-center py-12 text-ink-muted">
-            <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Memuat data...
-          </div>
-        ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-16 text-ink-muted">
-            <CalendarDays className="h-12 w-12 opacity-40" />
-            <p>Belum ada data laporan untuk periode ini.</p>
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={openCreate}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
-              >
-                <Plus className="h-4 w-4" /> Tambah Laporan
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="min-w-[1100px]">
-          <table className="w-full border-collapse text-sm">
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-[1450px] border-collapse text-sm">
             <thead>
               <tr>
-                <th rowSpan={2} className={thClass}>Hari</th>
-                <th rowSpan={2} className={thClass}>Tanggal</th>
-                <th rowSpan={2} className={thClass}>Jumlah<br />Flyer</th>
-                <th rowSpan={2} className={thClass}>Jumlah Prospek<br />&amp; Database</th>
-                <th rowSpan={2} className={thClass}>Area<br />Produktif</th>
-                <th rowSpan={2} className={thClass}>Kendala Yang<br />Dialami</th>
+                <th colSpan={readOnly ? 14 : 15} className="border border-blue-900 bg-blue-900 px-3 py-1 text-center text-base font-bold uppercase text-white">
+                  Form Harian Penjualan &amp; Event
+                </th>
+              </tr>
+              <tr>
+                <th colSpan={readOnly ? 14 : 15} className="border border-blue-700 bg-blue-600 px-3 py-1 text-center text-sm font-semibold text-white">
+                  Bulan {monthLabel(month)}
+                </th>
+              </tr>
+              <tr>
+                <th rowSpan={2} className="border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap">Hari</th>
+                <th rowSpan={2} className="border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap">Tanggal/Bulan/Tahun</th>
+                <th rowSpan={2} className="border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap">Jumlah Flyer</th>
+                <th rowSpan={2} className="border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap">Jumlah Prospek &amp; Database</th>
+                <th rowSpan={2} className="border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap">Area Produktif</th>
+                <th rowSpan={2} className="border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap">Kendala Yang Dialami</th>
                 <th colSpan={2} className={thClass}>Event</th>
                 <th colSpan={2} className={thClass}>Perijinan</th>
-                <th rowSpan={2} className={thClass}>Jumlah RT<br />Tercover</th>
+                <th rowSpan={2} className="border border-blue-700 bg-blue-600 px-2 py-2 text-center text-xs font-semibold text-white whitespace-nowrap">Jumlah RT<br />Tercover</th>
                 <th colSpan={3} className={thClass}>Pengawalan</th>
                 {!readOnly && <th rowSpan={2} className={thClass}>Aksi</th>}
               </tr>
               <tr>
-                <th className={thClass}>Event</th>
                 <th className={thClass}>Komunitas</th>
+                <th className={thClass}>Desa</th>
                 <th className={thClass}>Desa</th>
                 <th className={thClass}>Status</th>
                 <th className={thClass}>Onsite</th>
@@ -399,24 +373,45 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.date} className="hover:bg-surface-muted/50">
-                  <td className={tdClass + ' font-semibold'}>{weekday(row.date)}</td>
-                  <td className={tdClass + ' tabular-nums'}>{displayDate(row.date)}</td>
-                  <td className={tdClass + ' tabular-nums'}>{displayNum(row.flyer)}</td>
-                  <td className={tdClass + ' tabular-nums'}>{displayNum(row.prospekDatabase)}</td>
-                  <td className={tdLeftClass}>{displayText(row.areaProduktif)}</td>
-                  <td className={tdLeftClass}>{displayText(row.kendala)}</td>
-                  <td className={tdLeftClass}>{displayText(row.eventName)}</td>
-                  <td className={tdLeftClass}>{displayText(row.komunitas)}</td>
-                  <td className={tdLeftClass}>{displayText(row.perijinanDesa)}</td>
-                  <td className={tdClass}>{perijinanStatusBadge(row.perijinanStatus)}</td>
-                  <td className={tdClass + ' tabular-nums'}>{displayNum(row.rtTercover)}</td>
-                  <td className={tdClass + ' tabular-nums'}>{displayNum(row.pengawalanOnsite)}</td>
-                  <td className={tdClass + ' tabular-nums'}>{displayNum(row.pengawalanOnchat)}</td>
-                  <td className={tdClass + ' tabular-nums'}>{displayNum(row.pengawalanTidak)}</td>
+              {loading ? (
+                <tr><td colSpan={readOnly ? 14 : 15} className="border border-line px-4 py-10 text-center text-ink-muted"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />Memuat data...</td></tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={readOnly ? 14 : 15} className="border border-line px-4 py-10 text-center text-ink-muted">
+                    Belum ada data laporan untuk bulan {monthLabel(month)}.
+                    {!readOnly && (
+                      <button type="button" onClick={openCreate} className="ml-2 font-semibold text-blue-600 hover:underline">
+                        Tambah laporan
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ) : rows.map((row) => {
+                const isSunday = new Date(`${row.date}T00:00:00`).getDay() === 0
+                const rowCellClass = isSunday
+                  ? 'border border-line bg-orange-100 px-2 py-2 text-center text-xs text-ink whitespace-nowrap dark:bg-orange-950/30'
+                  : tdClass
+                const rowLeftClass = isSunday
+                  ? 'border border-line bg-orange-100 px-2 py-2 text-left text-xs text-ink dark:bg-orange-950/30'
+                  : tdLeftClass
+                return (
+                <tr key={row.date} className="hover:bg-blue-50/60 dark:hover:bg-blue-950/20">
+                  <td className={`${rowCellClass} font-semibold`}>{weekday(row.date)}</td>
+                  <td className={`${rowCellClass} tabular-nums`}>{displayDate(row.date)}</td>
+                  <td className={`${rowCellClass} tabular-nums`}>{displayNum(row.flyer)}</td>
+                  <td className={`${rowCellClass} tabular-nums`}>{displayNum(row.prospekDatabase)}</td>
+                  <td className={rowLeftClass}>{displayText(row.areaProduktif)}</td>
+                  <td className={rowLeftClass}>{displayText(row.kendala)}</td>
+                  <td className={rowLeftClass}>{displayText(row.eventName)}</td>
+                  <td className={rowLeftClass}>{displayText(row.komunitas)}</td>
+                  <td className={rowLeftClass}>{displayText(row.perijinanDesa)}</td>
+                  <td className={rowCellClass}>{displayText(row.perijinanStatus)}</td>
+                  <td className={`${rowCellClass} tabular-nums`}>{displayNum(row.rtTercover)}</td>
+                  <td className={`${rowCellClass} tabular-nums`}>{displayNum(row.pengawalanOnsite)}</td>
+                  <td className={`${rowCellClass} tabular-nums`}>{displayNum(row.pengawalanOnchat)}</td>
+                  <td className={`${rowCellClass} tabular-nums`}>{displayNum(row.pengawalanTidak)}</td>
                   {!readOnly && (
-                    <td className={tdClass}>
+                    <td className={rowCellClass}>
                       <div className="flex items-center justify-center gap-1">
                         <button
                           type="button"
@@ -438,25 +433,26 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
                     </td>
                   )}
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
-            <tfoot>
-              <tr className="bg-amber-50 font-bold text-ink dark:bg-amber-500/10">
-                <td className={tdClass} colSpan={2}>TOTAL</td>
-                <td className={tdClass + ' tabular-nums'}>{totals.flyer}</td>
-                <td className={tdClass + ' tabular-nums'}>{totals.prospekDatabase}</td>
-                <td className={tdClass} colSpan={4} />
-                <td className={tdClass} colSpan={2} />
-                <td className={tdClass + ' tabular-nums'}>{totals.rtTercover}</td>
-                <td className={tdClass + ' tabular-nums'}>{totals.pengawalanOnsite}</td>
-                <td className={tdClass + ' tabular-nums'}>{totals.pengawalanOnchat}</td>
-                <td className={tdClass + ' tabular-nums'}>{totals.pengawalanTidak}</td>
-                {!readOnly && <td className={tdClass} />}
-              </tr>
-            </tfoot>
+            {!loading && rows.length > 0 && (
+              <tfoot>
+                <tr className="bg-yellow-300 font-bold text-slate-900">
+                  <td className="border border-yellow-500 px-2 py-2 text-left" colSpan={2}>TOTAL</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.flyer.toLocaleString('id-ID')}</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.prospekDatabase.toLocaleString('id-ID')}</td>
+                  <td className="border border-yellow-500" colSpan={6} />
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.rtTercover.toLocaleString('id-ID')}</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.pengawalanOnsite.toLocaleString('id-ID')}</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.pengawalanOnchat.toLocaleString('id-ID')}</td>
+                  <td className="border border-yellow-500 px-2 py-2 text-center tabular-nums">{totals.pengawalanTidak.toLocaleString('id-ID')}</td>
+                  {!readOnly && <td className="border border-yellow-500" />}
+                </tr>
+              </tfoot>
+            )}
           </table>
-          </div>
-        )}
+        </div>
       </Card>
 
       {isOpen && (
@@ -534,22 +530,22 @@ export function SalesDailyReportView({ readOnly = false }: { readOnly?: boolean 
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className={labelClass}>Event</label>
+                  <label className={labelClass}>Event - Komunitas</label>
                   <input
                     type="text"
                     value={form.eventName}
                     onChange={(e) => setForm({ ...form, eventName: e.target.value })}
-                    placeholder="Nama event"
+                    placeholder="Nama komunitas/event"
                     className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Komunitas</label>
+                  <label className={labelClass}>Event - Desa</label>
                   <input
                     type="text"
                     value={form.komunitas}
                     onChange={(e) => setForm({ ...form, komunitas: e.target.value })}
-                    placeholder="Nama komunitas"
+                    placeholder="Nama desa event"
                     className={inputClass}
                   />
                 </div>

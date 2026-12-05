@@ -16,6 +16,7 @@ Kategori perubahan:
 ## [Unreleased]
 
 ### Changed
+- Laporan Penjualan & Event Harian SPV Penjualan: tabel mengikuti format referensi dengan judul dan bulan di header, header biru bertingkat (Event, Perijinan, Pengawalan), tanggal berbahasa Indonesia, penanda hari Minggu, serta baris TOTAL kuning. Header tetap terlihat untuk bulan tanpa data dan pemilih bulan mendukung lintas tahun.
 - Dashboard CS: grafik tren kini hanya merender rentang terpilih (7/30/90 hari), tanpa titik harian dan animasi yang tidak perlu; kartu KPI tidak dirender ulang saat rentang grafik berubah.
 - Aktivitas Marketing: Manager dan SPV Penjualan/Marketing (Pemasaran dan Pelayanan) kini dapat menambah, mengubah, dan menghapus laporan aktivitas marketing untuk semua user marketing, sama seperti Manager Pemasaran & Pelayanan.
 - Aktivitas Marketing: field "Nama Marketing" untuk Manager/SPV/Admin diubah dari dropdown menjadi input autocomplete yang menampilkan rekomendasi nama marketing dari user yang ada, serta tetap mengizinkan input manual jika nama belum ada di sistem. Marketing biasa tetap otomatis terisi nama user yang login.
