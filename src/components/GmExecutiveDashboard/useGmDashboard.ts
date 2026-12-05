@@ -2,6 +2,15 @@ import { useCallback, useEffect, useState } from 'react'
 import { jakartaNow } from '@/lib/jakarta-time'
 import { GM_DASHBOARD_MONTHS } from '@/lib/gm-dashboard-period'
 
+export type ReportProgressItem = {
+  key: 'cs' | 'noc' | 'creator' | 'sales'
+  filledDays: number
+  daysElapsed: number
+  compliancePercent: number
+  lastDate: string | null
+  metrics: Record<string, unknown>
+}
+
 export type GmDashboardData = {
   year: number
   month: number
@@ -65,6 +74,13 @@ export type GmDashboardData = {
   yearlyTroubleByCategoryMonths?: string[]
   yearlyCustomersByMarketing?: Array<{ name: string; byMonth: number[]; total: number }>
   yearlyCustomersByMarketingMonths?: string[]
+  reportProgress?: {
+    daysElapsed: number
+    cs: ReportProgressItem
+    noc: ReportProgressItem
+    creator: ReportProgressItem
+    sales: ReportProgressItem
+  }
   deltas: {
     customerGrowth: number
     activeGrowth: number
@@ -148,7 +164,7 @@ export function useGmDashboard() {
   })
   const [year, setYear] = useState(initialPeriod.year)
   const [month, setMonth] = useState(initialPeriod.month)
-  const [trendDays, setTrendDays] = useState(30)
+  const [trendDays, setTrendDays] = useState(7)
   const [data, setData] = useState<GmDashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

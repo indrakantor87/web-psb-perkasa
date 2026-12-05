@@ -15,6 +15,9 @@ Kategori perubahan:
 
 ## [Unreleased]
 
+### Added
+- Dashboard Manager Pemasaran & Pelayanan kini menampilkan section "Progres Laporan Harian" yang merangkum kepatuhan pengisian laporan (CS, NOC, Digital Creator, Penjualan) beserta metrik utama terakumulasi periode berjalan, agar manager dapat memantau progress real time.
+
 ### Fixed
 - Perbaikan format tanggal pada laporan NOC, CS, Digital Creator, SPV Penjualan, dan menu Laporan Pemasaran & Pelayanan: seluruh tampilan kini menormalkan tanggal (termasuk timestamp ISO) ke tanggal kalender, sehingga kolom Tanggal/Bulan/Tahun, nama hari, form edit, dan tautan hapus tidak lagi menampilkan bagian waktu.
 

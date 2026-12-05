@@ -29,7 +29,7 @@ import {
   YAxis,
 } from 'recharts'
 import { canAccessMenu, getMenuHref } from '@/lib/access'
-import { useGmDashboard } from '@/components/GmExecutiveDashboard/useGmDashboard'
+import { useGmDashboard, type ReportProgressItem } from '@/components/GmExecutiveDashboard/useGmDashboard'
 import { Card } from '@/components/ui/Card'
 import { chartAxisTick, chartCursorFill, chartTooltipStyle } from '@/components/ui/chart'
 
@@ -233,6 +233,114 @@ function DivisionCard({
   )
 }
 
+function complianceTone(percent: number) {
+  if (percent >= 75) return 'bg-emerald-500'
+  if (percent >= 50) return 'bg-amber-500'
+  return 'bg-rose-500'
+}
+
+function complianceTextTone(percent: number) {
+  if (percent >= 75) return 'text-emerald-700 dark:text-emerald-300'
+  if (percent >= 50) return 'text-amber-700 dark:text-amber-300'
+  return 'text-rose-700 dark:text-rose-300'
+}
+
+type ReportMetric = { label: string; value: string }
+
+function getReportMetrics(item: ReportProgressItem): ReportMetric[] {
+  const m = item.metrics
+  const num = (key: string) => Number(m[key] ?? 0)
+  switch (item.key) {
+    case 'cs':
+      return [
+        { label: 'Chat', value: formatNumber(num('totalChat')) },
+        { label: 'Telepon', value: formatNumber(num('totalCalls')) },
+        { label: 'PSB Close', value: formatNumber(num('psbClose')) },
+        { label: 'Dismantle Close', value: formatNumber(num('dismantleClose')) },
+      ]
+    case 'noc':
+      return [
+        { label: 'Status Metro', value: `${num('avgStatusMetro').toFixed(1)}%` },
+        { label: 'Trouble Close', value: formatNumber(num('troubleshootClose')) },
+        { label: 'Preventive Close', value: formatNumber(num('preventiveClose')) },
+        { label: 'Aktivasi PSB', value: formatNumber(num('activationPsb')) },
+      ]
+    case 'creator':
+      return [
+        { label: 'Rating', value: num('avgRating').toFixed(1) },
+        { label: 'Poster', value: formatNumber(num('posterProduksi')) },
+        { label: 'Video', value: formatNumber(num('videoProduksi')) },
+        { label: 'Pesan IG', value: formatNumber(num('messageIg')) },
+      ]
+    case 'sales':
+      return [
+        { label: 'Flyer', value: formatNumber(num('flyer')) },
+        { label: 'Prospek DB', value: formatNumber(num('prospekDatabase')) },
+        { label: 'RT Tercover', value: formatNumber(num('rtTercover')) },
+        { label: 'Onsite', value: formatNumber(num('pengawalanOnsite')) },
+      ]
+    default:
+      return []
+  }
+}
+
+const REPORT_DIVISION_META: Record<ReportProgressItem['key'], { label: string; icon: typeof ShoppingCart; tone: 'blue' | 'green' | 'orange' | 'violet' }> = {
+  cs: { label: 'Customer Service', icon: Headset, tone: 'green' },
+  noc: { label: 'NOC & Troubleshoot', icon: Wifi, tone: 'orange' },
+  creator: { label: 'Digital Creator', icon: Clapperboard, tone: 'violet' },
+  sales: { label: 'Penjualan', icon: Megaphone, tone: 'blue' },
+}
+
+function ReportProgressCard({ item }: { item: ReportProgressItem }) {
+  const meta = REPORT_DIVISION_META[item.key]
+  const Icon = meta.icon
+  const toneBg = {
+    blue: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+    green: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+    orange: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300',
+    violet: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
+  }[meta.tone]
+  const metrics = getReportMetrics(item)
+
+  return (
+    <Card className="p-4 shadow-sm sm:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${toneBg}`}>
+            <Icon className="h-4 w-4" />
+          </span>
+          <h3 className="truncate text-sm font-bold text-ink">{meta.label}</h3>
+        </div>
+        <span className={`shrink-0 text-sm font-extrabold tabular-nums ${complianceTextTone(item.compliancePercent)}`}>
+          {item.compliancePercent}%
+        </span>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted">
+          <div
+            className={`h-full rounded-full transition-all ${complianceTone(item.compliancePercent)}`}
+            style={{ width: `${Math.min(100, item.compliancePercent)}%` }}
+          />
+        </div>
+        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-ink-muted">
+          {item.filledDays}/{item.daysElapsed} hari
+        </span>
+      </div>
+      <p className="mt-2 text-[11px] text-ink-muted">
+        Laporan terakhir: {item.lastDate ? new Date(`${item.lastDate}T00:00:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Belum ada'}
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="min-w-0 rounded-lg bg-surface-muted px-2.5 py-2">
+            <p className="truncate text-[10px] text-ink-muted">{metric.label}</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-ink">{metric.value}</p>
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
 function statusTone(status: string) {
   const value = String(status || '').toUpperCase()
   if (value.includes('DONE') || value.includes('SELESAI') || value === 'CLOSE') {
@@ -348,8 +456,7 @@ export function MarketingServiceManagerDashboard({
         <div className="pointer-events-none absolute -right-10 -top-20 h-56 w-56 rounded-full border-[36px] border-white/40 dark:border-white/5" />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300">Perkasa Networks</p>
-            <h1 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+            <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-3xl">
               Dashboard Manager
               <span className="block text-blue-800 dark:text-blue-300">Pemasaran &amp; Pelayanan</span>
             </h1>
@@ -475,6 +582,28 @@ export function MarketingServiceManagerDashboard({
             />
           </section>
 
+          {data.reportProgress && (
+            <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-muted/60 px-4 py-3 sm:px-5">
+                <div>
+                  <h2 className="text-base font-bold text-ink">Progres Laporan Harian</h2>
+                  <p className="text-xs text-ink-muted">
+                    Kepatuhan pengisian laporan periode {data.periodLabel} ({data.reportProgress.daysElapsed} hari berjalan)
+                  </p>
+                </div>
+                <Link href="/manager-reports" className="shrink-0 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400">
+                  Lihat Laporan <ArrowUpRight className="inline h-3 w-3" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4 sm:p-4">
+                <ReportProgressCard item={data.reportProgress.cs} />
+                <ReportProgressCard item={data.reportProgress.noc} />
+                <ReportProgressCard item={data.reportProgress.creator} />
+                <ReportProgressCard item={data.reportProgress.sales} />
+              </div>
+            </section>
+          )}
+
           <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-muted/60 px-4 py-3 sm:px-5">
               <div>
@@ -523,14 +652,26 @@ export function MarketingServiceManagerDashboard({
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data.activityTrend} margin={{ top: 8, right: 12, left: -14, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--chart-grid)" />
-                      <XAxis dataKey="label" tick={chartAxisTick} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-                      <YAxis allowDecimals={false} tick={chartAxisTick} axisLine={false} tickLine={false} width={36} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fontSize: 12, fill: '#64748b', fontWeight: 600 }}
+                        axisLine={{ stroke: '#cbd5e1' }}
+                        tickLine={false}
+                        interval="preserveStartEnd"
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        tick={{ fontSize: 12, fill: '#64748b', fontWeight: 600 }}
+                        axisLine={{ stroke: '#cbd5e1' }}
+                        tickLine={false}
+                        width={40}
+                      />
                       <Tooltip contentStyle={chartTooltipStyle} cursor={chartCursorFill} />
-                      <Line type="monotone" dataKey="sales" name="Permohonan" stroke="#1684ff" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
-                      <Line type="monotone" dataKey="psb" name="PSB terpasang" stroke="#16a765" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
-                      <Line type="monotone" dataKey="trouble" name="Gangguan" stroke="#ff8a1f" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
-                      <Line type="monotone" dataKey="content" name="Konten" stroke="#8157e8" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
+                      <Line type="monotone" dataKey="sales" name="Permohonan" stroke="#1684ff" strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
+                      <Line type="monotone" dataKey="psb" name="PSB terpasang" stroke="#16a765" strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
+                      <Line type="monotone" dataKey="trouble" name="Gangguan" stroke="#ff8a1f" strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
+                      <Line type="monotone" dataKey="content" name="Konten" stroke="#8157e8" strokeWidth={3} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 )}

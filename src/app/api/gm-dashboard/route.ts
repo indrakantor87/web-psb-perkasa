@@ -13,6 +13,9 @@ import {
 } from '@/lib/gm-dashboard-period'
 import { ensureOdpTable } from '@/lib/odp-init'
 import { ensureGmDailyReportTableOnce } from '@/lib/gm-daily-report-db'
+import { ensureCsDailyReportTableOnce } from '@/lib/cs-daily-report-schema'
+import { ensureNocDailyReportTableOnce } from '@/lib/noc-daily-report-schema'
+import { ensureSalesDailyReportTableOnce } from '@/lib/sales-daily-report-schema'
 import { getSocialAvailability } from '@/lib/social-ping'
 import { getMarketingNameMap, marketingNameKey, toDashboardMarketingLabel } from '@/lib/marketing-users'
 import { rankActiveMarketingCustomers } from '@/lib/marketing-dashboard'
@@ -373,6 +376,79 @@ export async function GET(req: Request) {
       WHERE "installedDate" >= ${yearStart} AND "installedDate" < ${yearEnd}
       GROUP BY 1, 2
     `).catch(() => []),
+    (async () => {
+      try {
+        await ensureCsDailyReportTableOnce()
+        return await prisma.$queryRaw<Array<{ filledDays: number; lastDate: Date | null; totalChat: number; totalCalls: number; psbClose: number; dismantleClose: number }>>(PrismaSql.sql`
+          SELECT
+            COUNT(*)::int AS "filledDays",
+            MAX("date") AS "lastDate",
+            COALESCE(SUM("totalChat"), 0)::int AS "totalChat",
+            COALESCE(SUM("totalCalls"), 0)::int AS "totalCalls",
+            COALESCE(SUM("psbClose"), 0)::int AS "psbClose",
+            COALESCE(SUM("dismantleClose"), 0)::int AS "dismantleClose"
+          FROM "CsDailyReport"
+          WHERE "date" >= ${periodStart} AND "date" < ${periodEnd}
+        `)
+      } catch {
+        return []
+      }
+    })(),
+    (async () => {
+      try {
+        await ensureNocDailyReportTableOnce()
+        return await prisma.$queryRaw<Array<{ filledDays: number; lastDate: Date | null; avgStatusMetro: number; activationPsb: number; troubleshootClose: number; troubleshootOpen: number; preventiveClose: number }>>(PrismaSql.sql`
+          SELECT
+            COUNT(*)::int AS "filledDays",
+            MAX("date") AS "lastDate",
+            COALESCE(AVG("statusMetroPercent"), 0)::float AS "avgStatusMetro",
+            COALESCE(SUM("activationPsb"), 0)::int AS "activationPsb",
+            COALESCE(SUM("troubleshootClose"), 0)::int AS "troubleshootClose",
+            COALESCE(SUM("troubleshootOpen"), 0)::int AS "troubleshootOpen",
+            COALESCE(SUM("preventiveClose"), 0)::int AS "preventiveClose"
+          FROM "NocDailyReport"
+          WHERE "date" >= ${periodStart} AND "date" < ${periodEnd}
+        `)
+      } catch {
+        return []
+      }
+    })(),
+    (async () => {
+      try {
+        return await prisma.$queryRaw<Array<{ filledDays: number; lastDate: Date | null; avgRating: number; posterProduksi: number; videoProduksi: number; messageIg: number; highPerformingIg: number }>>(PrismaSql.sql`
+          SELECT
+            COUNT(*)::int AS "filledDays",
+            MAX("date") AS "lastDate",
+            COALESCE(AVG("ratingGoogleMaps"), 0)::float AS "avgRating",
+            COALESCE(SUM("posterProduksi"), 0)::int AS "posterProduksi",
+            COALESCE(SUM("videoProduksi"), 0)::int AS "videoProduksi",
+            COALESCE(SUM("messageIg"), 0)::int AS "messageIg",
+            COALESCE(SUM("highPerformingIg"), 0)::int AS "highPerformingIg"
+          FROM "digital_creator_reports"
+          WHERE "date" >= ${periodStart} AND "date" < ${periodEnd}
+        `)
+      } catch {
+        return []
+      }
+    })(),
+    (async () => {
+      try {
+        await ensureSalesDailyReportTableOnce()
+        return await prisma.$queryRaw<Array<{ filledDays: number; lastDate: Date | null; flyer: number; prospekDatabase: number; rtTercover: number; pengawalanOnsite: number }>>(PrismaSql.sql`
+          SELECT
+            COUNT(*)::int AS "filledDays",
+            MAX("date") AS "lastDate",
+            COALESCE(SUM("flyer"), 0)::int AS "flyer",
+            COALESCE(SUM("prospekDatabase"), 0)::int AS "prospekDatabase",
+            COALESCE(SUM("rtTercover"), 0)::int AS "rtTercover",
+            COALESCE(SUM("pengawalanOnsite"), 0)::int AS "pengawalanOnsite"
+          FROM "SalesDailyReport"
+          WHERE "date" >= ${periodStart} AND "date" < ${periodEnd}
+        `)
+      } catch {
+        return []
+      }
+    })(),
   ])
     : null
 
@@ -392,6 +468,48 @@ export async function GET(req: Request) {
   const yearlyTroubleClosedRows: Array<{ month: number; count: number }> = managerDashboardData?.[13] ?? []
   const yearlyTroubleCategoryRows: Array<{ category: string; month: number; count: number }> = managerDashboardData?.[14] ?? []
   const yearlyCustomersByMarketingRows: Array<{ name: string; month: number; count: number }> = managerDashboardData?.[15] ?? []
+
+  const csReportRows = managerDashboardData?.[16] ?? []
+  const nocReportRows = managerDashboardData?.[17] ?? []
+  const creatorReportRows = managerDashboardData?.[18] ?? []
+  const salesReportRows = managerDashboardData?.[19] ?? []
+
+  // Jumlah hari yang sudah berjalan pada periode (untuk tingkat kepatuhan pengisian laporan).
+  const todayJakarta = jakartaNow()
+  const reportDaysElapsed =
+    year === todayJakarta.getFullYear() && month === todayJakarta.getMonth() + 1
+      ? todayJakarta.getDate()
+      : new Date(Date.UTC(year, month, 0)).getUTCDate()
+
+  const buildReportSummary = (
+    rows: Array<Record<string, unknown>>,
+    key: 'cs' | 'noc' | 'creator' | 'sales'
+  ) => {
+    const row = rows[0]
+    const filledDays = Number(row?.filledDays ?? 0)
+    const lastDateRaw = row?.lastDate
+    return {
+      key,
+      filledDays,
+      daysElapsed: reportDaysElapsed,
+      compliancePercent: reportDaysElapsed > 0 ? Math.round((filledDays / reportDaysElapsed) * 100) : 0,
+      lastDate:
+        lastDateRaw instanceof Date
+          ? lastDateRaw.toISOString().slice(0, 10)
+          : lastDateRaw
+            ? new Date(String(lastDateRaw)).toISOString().slice(0, 10)
+            : null,
+      metrics: row ?? {},
+    }
+  }
+
+  const reportProgress = {
+    daysElapsed: reportDaysElapsed,
+    cs: buildReportSummary(csReportRows as Array<Record<string, unknown>>, 'cs'),
+    noc: buildReportSummary(nocReportRows as Array<Record<string, unknown>>, 'noc'),
+    creator: buildReportSummary(creatorReportRows as Array<Record<string, unknown>>, 'creator'),
+    sales: buildReportSummary(salesReportRows as Array<Record<string, unknown>>, 'sales'),
+  }
 
   const isolirByMarketing = new Map<string, number>()
   for (const row of isolirMarketingRows) {
@@ -869,6 +987,7 @@ export async function GET(req: Request) {
       yearlyTroubleByCategoryMonths,
       yearlyCustomersByMarketing,
       yearlyCustomersByMarketingMonths: yearMonthLabels,
+      reportProgress,
       risks: managerRisks,
       execSummary: `Periode ${periodLabel}: ${psbInstalled} PSB terpasang dari ${psbRequested} permohonan; ${ttClosed} gangguan diselesaikan; availability jaringan ${availability.availabilityPercent.toFixed(1)}%; ${contentPublished} konten tayang dan ${digitalLeads} leads digital.`,
     })
