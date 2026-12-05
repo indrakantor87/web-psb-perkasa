@@ -16,6 +16,7 @@ Kategori perubahan:
 ## [Unreleased]
 
 ### Changed
+- Menu laporan kini hanya ditampilkan untuk CS/Admin CS, NOC, Creator Digital, dan SPV Penjualan; menu laporan disembunyikan untuk role lain tanpa mengubah hak akses baca yang sudah ada.
 - Laporan Penjualan & Event Harian SPV Penjualan: tabel mengikuti format referensi dengan judul dan bulan di header, header biru bertingkat (Event, Perijinan, Pengawalan), tanggal berbahasa Indonesia, penanda hari Minggu, serta baris TOTAL kuning. Header tetap terlihat untuk bulan tanpa data dan pemilih bulan mendukung lintas tahun.
 - Dashboard CS: grafik tren kini hanya merender rentang terpilih (7/30/90 hari), tanpa titik harian dan animasi yang tidak perlu; kartu KPI tidak dirender ulang saat rentang grafik berubah.
 - Aktivitas Marketing: Manager dan SPV Penjualan/Marketing (Pemasaran dan Pelayanan) kini dapat menambah, mengubah, dan menghapus laporan aktivitas marketing untuk semua user marketing, sama seperti Manager Pemasaran & Pelayanan.

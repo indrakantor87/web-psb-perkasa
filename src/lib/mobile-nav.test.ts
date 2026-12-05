@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { APP_ROLE_VALUES, canAccessMenu } from '@/lib/access'
+import { APP_ROLE_VALUES, canAccessMenu, canShowMenuInNavigation } from '@/lib/access'
 import {
   canAccessMobileHome,
   canShowMobilePsbSummary,
@@ -67,12 +67,12 @@ test('Beranda menampilkan semua modul mobile yang diizinkan untuk setiap role', 
     assert.equal(new Set(primaryLinks.map((item) => item.key)).size, primaryLinks.length)
 
     for (const entry of mobileMenuEntries) {
-      if (canAccessMenu(role, entry.key)) {
+      if (canShowMenuInNavigation(role, entry.key)) {
         assert.ok(shortcuts.has(entry.key), `${role} loses ${entry.key} from Beranda`)
       }
     }
     for (const link of primaryLinks) {
-      assert.equal(canAccessMenu(role, link.key), true, `${role} has an unauthorized quick link`)
+      assert.equal(canShowMenuInNavigation(role, link.key), true, `${role} has an unauthorized quick link`)
     }
 
     const expectedHome = isMobileTechnicianRole(role) || !canAccessMenu(role, 'dashboard')
@@ -101,6 +101,27 @@ test('NOC mendapat pintasan Laporan NOC di navigasi mobile', () => {
     getMobilePrimaryLinks('NOC')[0]?.key,
     'noc-report',
     'NOC report should be a primary mobile shortcut',
+  )
+})
+
+test('pintasan laporan mobile hanya muncul untuk tim pemilik laporan', () => {
+  const reportKeys = ['cs-report', 'sales-report', 'noc-report', 'laporan']
+
+  for (const role of APP_ROLE_VALUES) {
+    if (['CS', 'ADMIN_CS', 'NOC', 'CREATOR_DIGITAL'].includes(role)) continue
+    const visibleReports = getMobileShortcuts(role)
+      .map((item) => item.key)
+      .filter((key) => reportKeys.includes(key))
+    assert.deepEqual(visibleReports, [], `${role} must not see report shortcuts`)
+  }
+
+  assert.ok(getMobileShortcuts('CS').some((item) => item.key === 'cs-report'))
+  assert.ok(getMobileShortcuts('ADMIN_CS').some((item) => item.key === 'cs-report'))
+  assert.ok(getMobileShortcuts('NOC').some((item) => item.key === 'noc-report'))
+  assert.ok(getMobileShortcuts('CREATOR_DIGITAL').some((item) => item.key === 'laporan'))
+  assert.ok(
+    getMobileShortcuts('MARKETING', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan')
+      .some((item) => item.key === 'sales-report'),
   )
 })
 

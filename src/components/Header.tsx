@@ -9,7 +9,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { clsx } from 'clsx'
 import { useTheme } from 'next-themes'
 import type { SessionUser } from '@/lib/auth'
-import { canAccessMenu, canAccessSettingsPage, getDivisionFromRole, getMenuHref, isReadOnlyRole, isTechnicianRole } from '@/lib/access'
+import { canAccessMenu, canAccessSettingsPage, canShowMenuInNavigation, getDivisionFromRole, getMenuHref, isReadOnlyRole, isTechnicianRole } from '@/lib/access'
 import { SecurityAlertsListener } from '@/components/SecurityAlertsListener'
 import { normalizeUserDivision } from '@/lib/user-division'
 
@@ -143,9 +143,9 @@ export function Header({ user }: { user: SessionUser }) {
         ...(canAccessMenu(user?.role, 'list') ? [{ href: getMenuHref('list', roleDivision), label: 'List Data', icon: List }] : []),
         ...(canAccessMenu(user?.role, 'marketing-activities', user?.position, user?.subdivision) ? [{ href: getMenuHref('marketing-activities', roleDivision), label: 'Aktivitas Marketing', icon: ClipboardList }] : []),
         ...(canAccessMenu(user?.role, 'daily-activity', user?.position, user?.subdivision) ? [{ href: '/daily-activity', label: 'Daily Activity', icon: ClipboardList }] : []),
-        ...(canAccessMenu(user?.role, 'cs-report') ? [{ href: '/cs-report', label: 'Laporan', icon: FileText }] : []),
-        ...(canAccessMenu(user?.role, 'sales-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/sales-daily-report', label: 'Laporan Penjualan', icon: FileText }] : []),
-        ...(canAccessMenu(user?.role, 'noc-report') ? [{ href: '/noc-daily-report', label: 'Laporan NOC', icon: FileText }] : []),
+        ...(canShowMenuInNavigation(user?.role, 'cs-report') ? [{ href: '/cs-report', label: 'Laporan', icon: FileText }] : []),
+        ...(canShowMenuInNavigation(user?.role, 'sales-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/sales-daily-report', label: 'Laporan Penjualan', icon: FileText }] : []),
+        ...(canShowMenuInNavigation(user?.role, 'noc-report') ? [{ href: '/noc-daily-report', label: 'Laporan NOC', icon: FileText }] : []),
         ...(canAccessMenu(user?.role, 'isolir')
           ? [{ href: isAdmin || isDeveloper ? '/isolir?division=ALL' : getMenuHref('isolir', roleDivision), label: 'Isolir', icon: Ban }]
           : []),
@@ -155,7 +155,7 @@ export function Header({ user }: { user: SessionUser }) {
         ...(canAccessMenu(user?.role, 'trouble-ticket') ? [{ href: getMenuHref('trouble-ticket', roleDivision), label: 'Trouble Ticket', icon: Wrench }] : []),
         ...(canAccessMenu(user?.role, 'content-calendar') ? [{ href: getMenuHref('content-calendar', roleDivision), label: 'Calendar', icon: Calendar }] : []),
         ...(canAccessMenu(user?.role, 'campaigns') ? [{ href: getMenuHref('campaigns', roleDivision), label: 'Campaign', icon: Target }] : []),
-        ...(canAccessMenu(user?.role, 'laporan') ? [{ href: getMenuHref('laporan', roleDivision), label: 'Laporan', icon: FileText }] : []),
+        ...(canShowMenuInNavigation(user?.role, 'laporan') ? [{ href: getMenuHref('laporan', roleDivision), label: 'Laporan', icon: FileText }] : []),
         ...(canAccessMenu(user?.role, 'hr') ? [{ href: getMenuHref('hr', roleDivision), label: 'Absensi', icon: Fingerprint }] : []),
       ]
 
@@ -195,7 +195,7 @@ export function Header({ user }: { user: SessionUser }) {
           ...(canAccessMenu(user?.role, 'campaigns')
             ? [{ href: getMenuHref('campaigns', 'CREATOR_DIGITAL'), label: 'Campaign', icon: Target }]
             : []),
-          ...(canAccessMenu(user?.role, 'laporan')
+          ...(canShowMenuInNavigation(user?.role, 'laporan')
             ? [{ href: getMenuHref('laporan', 'CREATOR_DIGITAL'), label: 'Laporan', icon: FileText }]
             : []),
         ],

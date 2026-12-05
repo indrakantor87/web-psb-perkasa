@@ -14,7 +14,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import { canAccessMenu, isMarketingServiceManager, isTechnicianRole, normalizeRole, type AppMenuKey } from '@/lib/access'
+import { canAccessMenu, canShowMenuInNavigation, isMarketingServiceManager, isTechnicianRole, normalizeRole, type AppMenuKey } from '@/lib/access'
 
 export type MobileMenuKey = Exclude<AppMenuKey, 'dashboard' | 'settings'>
 
@@ -94,7 +94,9 @@ export function getMobileShortcuts(
   subdivision?: string | null,
   division?: string | null,
 ) {
-  return mobileMenuEntries.filter((item) => canAccessMenu(role, item.key, position, subdivision, division))
+  return mobileMenuEntries.filter((item) =>
+    canShowMenuInNavigation(role, item.key, position, subdivision, division),
+  )
 }
 
 export function getMobilePrimaryLinks(
@@ -109,7 +111,7 @@ export function getMobilePrimaryLinks(
       : MOBILE_PRIMARY_ORDER
 
   return primaryOrder
-    .filter((key) => canAccessMenu(role, key, position, subdivision, division))
+    .filter((key) => canShowMenuInNavigation(role, key, position, subdivision, division))
     .slice(0, 4)
     .map((key) => mobileMenuEntries.find((item) => item.key === key))
     .filter((item): item is MobileMenuEntry => Boolean(item))

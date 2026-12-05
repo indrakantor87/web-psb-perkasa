@@ -429,6 +429,29 @@ export function canAccessMenu(
   return getAccessibleMenus(role, position, subdivision, division).has(menu)
 }
 
+export function canShowMenuInNavigation(
+  role: string | null | undefined,
+  menu: AppMenuKey,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  const roleUpper = normalizeRole(role)
+
+  switch (menu) {
+    case 'cs-report':
+      return roleUpper === 'CS' || roleUpper === 'ADMIN_CS'
+    case 'noc-report':
+      return roleUpper === 'NOC'
+    case 'laporan':
+      return roleUpper === 'CREATOR_DIGITAL'
+    case 'sales-report':
+      return isSalesSupervisor(roleUpper, position, subdivision, division)
+    default:
+      return canAccessMenu(role, menu, position, subdivision, division)
+  }
+}
+
 function getAccessibleSettingsPages(
   role?: string | null,
   position?: string | null,

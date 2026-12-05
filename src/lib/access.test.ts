@@ -4,6 +4,7 @@ import {
   APP_ROLE_VALUES,
   canAccessSettingsPage,
   canAccessMenu,
+  canShowMenuInNavigation,
   canAccessTroubleTicketRecords,
   canConfigureFingerprintMachine,
   canDeleteIsolationRecords,
@@ -156,6 +157,32 @@ test('CS roles can access and manage daily CS reports', () => {
   assert.equal(canMutateMenu('PRIORITY', 'cs-report'), false)
   assert.equal(canAccessMenu('ADMIN', 'cs-report'), true)
   assert.equal(canMutateMenu('ADMIN', 'cs-report'), true)
+})
+
+test('navigation shows report menus only to their assigned teams', () => {
+  const reportMenus = ['cs-report', 'sales-report', 'noc-report', 'laporan'] as const
+
+  for (const role of ['ADMIN', 'DEVELOPER', 'PRIORITY', 'HR', 'FINANCE', 'GENERAL_AFFAIR', 'OPERASIONAL', 'MARKETING']) {
+    for (const menu of reportMenus) {
+      assert.equal(canShowMenuInNavigation(role, menu), false, `${role} must not see ${menu}`)
+    }
+  }
+
+  assert.equal(canShowMenuInNavigation('CS', 'cs-report'), true)
+  assert.equal(canShowMenuInNavigation('ADMIN_CS', 'cs-report'), true)
+  assert.equal(canShowMenuInNavigation('NOC', 'noc-report'), true)
+  assert.equal(canShowMenuInNavigation('CREATOR_DIGITAL', 'laporan'), true)
+  assert.equal(
+    canShowMenuInNavigation('MARKETING', 'sales-report', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
+    true,
+  )
+  assert.equal(canShowMenuInNavigation('MARKETING', 'sales-report', 'Manager', null, 'Pemasaran dan Pelayanan'), false)
+
+  // Hak baca Admin tetap ada; hanya tautan laporan yang disembunyikan dari navigasi.
+  assert.equal(canAccessMenu('ADMIN', 'cs-report'), true)
+  assert.equal(canAccessMenu('ADMIN', 'sales-report'), true)
+  assert.equal(canAccessMenu('ADMIN', 'noc-report'), true)
+  assert.equal(canAccessMenu('ADMIN', 'laporan'), true)
 })
 
 test('Manager Pemasaran dan Pelayanan mendapat dashboard khusus', () => {
