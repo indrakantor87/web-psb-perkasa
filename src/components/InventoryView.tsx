@@ -1,0 +1,1577 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Ban,
+  Boxes,
+  Check,
+  ClipboardList,
+  Layers,
+  Loader2,
+  MapPin,
+  Package,
+  Pencil,
+  Plus,
+  Printer,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import dynamic from 'next/dynamic'
+import type { AssetPoint } from './InventoryAssetMap'
+
+const InventoryAssetMap = dynamic(() => import('./InventoryAssetMap').then((m) => m.InventoryAssetMap), {
+  ssr: false,
+  loading: () => <div className="flex h-[420px] items-center justify-center rounded-xl border border-line text-sm text-ink-muted">Memuat peta...</div>,
+})
+import { Card } from '@/components/ui/Card'
+import { jakartaDayKey } from '@/lib/jakarta-time'
+import { INVENTORY_LIST_LIMIT } from '@/lib/inventory'
+
+type InventorySummary = {
+  totalItems: number
+  totalStock: number
+  lowStockCount: number
+  openRequests: number
+  stockInThisMonth: number
+  stockOutThisMonth: number
+}
+
+type InventoryCategory = { id: number; name: string; itemCount?: number }
+
+type InventoryItem = {
+  id: number
+  code: string
+  name: string
+  unit: string
+  categoryId: number | null
+  categoryName: string | null
+  minStock: number
+  notes: string
+  stock: number
+}
+
+type InventoryMovement = {
+  id: number
+  itemId: number
+  itemCode: string | null
+  itemName: string | null
+  unit: string | null
+  type: 'IN' | 'OUT'
+  quantity: number
+  date: string
+  code: string
+  partyName: string
+  note: string
+  createdByName: string | null
+  createdAt: string
+}
+
+type InventoryRequest = {
+  id: number
+  itemId: number
+  itemCode: string | null
+  itemName: string | null
+  unit: string | null
+  quantity: number
+  requesterName: string
+  requesterDivision: string
+  status: 'OPEN' | 'DONE' | 'CANCEL'
+  note: string
+  processedByName: string | null
+  processedAt: string | null
+  createdAt: string
+}
+
+type InventoryAsset = {
+  type: 'ODC' | 'ODP' | 'TIANG'
+  id: number
+  source: 'existing' | 'pole'
+  code: string
+  name: string
+  address: string
+  latitude: number | null
+  longitude: number | null
+  capacity: number | null
+  used: number | null
+  status: string | null
+  popId: number | null
+  popName: string | null
+}
+
+type TabKey = 'barang' | 'kategori' | 'mutasi' | 'permintaan' | 'laporan' | 'asset'
+
+const TAB_LABELS: Record<TabKey, string> = {
+  barang: 'Master Barang',
+  kategori: 'Kategori',
+  mutasi: 'Stok Masuk/Keluar',
+  permintaan: 'Permintaan Barang',
+  laporan: 'Laporan & Rekap',
+  asset: 'Asset Jaringan',
+}
+
+const inputClass =
+  'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
+const labelClass = 'mb-1 block text-xs font-semibold text-ink-muted'
+const primaryButton =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60'
+const ghostButton =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60'
+const dangerButton =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900/60 dark:hover:bg-rose-950/40'
+const today = jakartaDayKey(new Date())
+const formatNumber = (value: number) => new Intl.NumberFormat('id-ID').format(Number(value) || 0)
+
+type ItemFormState = {
+  id: number | null
+  code: string
+  name: string
+  unit: string
+  categoryId: string
+  minStock: string
+  notes: string
+}
+
+function emptyItemForm(): ItemFormState {
+  return { id: null, code: '', name: '', unit: 'pcs', categoryId: '', minStock: '0', notes: '' }
+}
+
+export function InventoryView({ currentUserName = '' }: { currentUserName?: string }) {
+  const [tab, setTab] = useState<TabKey>('barang')
+  const [summary, setSummary] = useState<InventorySummary | null>(null)
+  const [categories, setCategories] = useState<InventoryCategory[]>([])
+  const [items, setItems] = useState<InventoryItem[]>([])
+  const [movements, setMovements] = useState<InventoryMovement[]>([])
+  const [requests, setRequests] = useState<InventoryRequest[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [search, setSearch] = useState('')
+  const [itemForm, setItemForm] = useState<ItemFormState | null>(null)
+  const [categoryName, setCategoryName] = useState('')
+  const [reportItemId, setReportItemId] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [assets, setAssets] = useState<InventoryAsset[]>([])
+  const [assetPops, setAssetPops] = useState<Array<{ id: number; name: string }>>([])
+  const [assetTotals, setAssetTotals] = useState({ odc: 0, odp: 0, tiang: 0, noCoord: 0 })
+  const [assetType, setAssetType] = useState<'ALL' | 'ODC' | 'ODP' | 'TIANG'>('ALL')
+  const [assetPop, setAssetPop] = useState<string>('all')
+  const [assetPage, setAssetPage] = useState(1)
+  const [assetPageSize, setAssetPageSize] = useState(25)
+  const [assetPagination, setAssetPagination] = useState({
+    total: 0,
+    totalPages: 1,
+    hasPrev: false,
+    hasNext: false,
+  })
+  const [showAssetMap, setShowAssetMap] = useState(false)
+  const [poleForm, setPoleForm] = useState<{
+    id: number | null
+    code: string
+    name: string
+    address: string
+    latitude: string
+    longitude: string
+    status: string
+    notes: string
+    popId: string
+  } | null>(null)
+
+  const [movementForm, setMovementForm] = useState({
+    itemId: '',
+    type: 'IN',
+    quantity: '1',
+    date: today,
+    code: '',
+    partyName: '',
+    note: '',
+  })
+  const [requestForm, setRequestForm] = useState({
+    itemId: '',
+    quantity: '1',
+    requesterName: currentUserName,
+    requesterDivision: '',
+    note: '',
+  })
+
+  const loadAll = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, assetsRes] = await Promise.all([
+        fetch('/api/inventory/summary', { cache: 'no-store' }),
+        fetch('/api/inventory/categories', { cache: 'no-store' }),
+        fetch('/api/inventory/items', { cache: 'no-store' }),
+        fetch('/api/inventory/movements', { cache: 'no-store' }),
+        fetch('/api/inventory/requests', { cache: 'no-store' }),
+        fetch(`/api/inventory/assets?type=${assetType}&pop=${assetPop}&page=${assetPage}&pageSize=${assetPageSize}`, { cache: 'no-store' }),
+      ])
+      const [summaryData, categoriesData, itemsData, movementsData, requestsData, assetsData] = await Promise.all([
+        summaryRes.json(),
+        categoriesRes.json(),
+        itemsRes.json(),
+        movementsRes.json(),
+        requestsRes.json(),
+        assetsRes.json(),
+      ])
+      if (!summaryRes.ok) throw new Error(summaryData.error || 'Gagal memuat ringkasan inventory.')
+      if (!categoriesRes.ok) throw new Error(categoriesData.error || 'Gagal memuat kategori.')
+      if (!itemsRes.ok) throw new Error(itemsData.error || 'Gagal memuat data barang.')
+      if (!movementsRes.ok) throw new Error(movementsData.error || 'Gagal memuat mutasi stok.')
+      if (!requestsRes.ok) throw new Error(requestsData.error || 'Gagal memuat permintaan barang.')
+
+      setSummary(summaryData)
+      setCategories(Array.isArray(categoriesData) ? categoriesData : [])
+      setItems(Array.isArray(itemsData) ? itemsData : [])
+      setMovements(Array.isArray(movementsData) ? movementsData : [])
+      setRequests(Array.isArray(requestsData) ? requestsData : [])
+      setAssets(Array.isArray(assetsData.assets) ? assetsData.assets : [])
+      setAssetPops(Array.isArray(assetsData.pops) ? assetsData.pops : [])
+      setAssetTotals({
+        odc: assetsData.totals?.odc ?? 0,
+        odp: assetsData.totals?.odp ?? 0,
+        tiang: assetsData.totals?.tiang ?? 0,
+        noCoord: assetsData.totals?.noCoord ?? 0,
+      })
+      setAssetPagination({
+        total: assetsData.pagination?.total ?? 0,
+        totalPages: assetsData.pagination?.totalPages ?? 1,
+        hasPrev: assetsData.pagination?.hasPrev ?? false,
+        hasNext: assetsData.pagination?.hasNext ?? false,
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat data inventory.')
+    } finally {
+      setLoading(false)
+    }
+  }, [assetType, assetPop, assetPage, assetPageSize])
+
+  useEffect(() => {
+    void loadAll()
+  }, [loadAll])
+
+  const flash = (message: string) => {
+    setNotice(message)
+    window.setTimeout(() => setNotice(''), 3200)
+  }
+
+  const filteredItems = useMemo(() => {
+    const keyword = search.trim().toLowerCase()
+    if (!keyword) return items
+    return items.filter(
+      (item) =>
+        item.name.toLowerCase().includes(keyword) ||
+        item.code.toLowerCase().includes(keyword) ||
+        (item.categoryName ?? '').toLowerCase().includes(keyword)
+    )
+  }, [items, search])
+
+  const lowStockItems = useMemo(() => items.filter((item) => item.stock < item.minStock), [items])
+
+  const reportItem = useMemo(
+    () => items.find((item) => String(item.id) === reportItemId) ?? null,
+    [items, reportItemId]
+  )
+  const reportMovements = useMemo(() => {
+    if (!reportItem) return []
+    return movements
+      .filter((m) => m.itemId === reportItem.id)
+      .slice()
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id))
+  }, [movements, reportItem])
+  const reportIn = useMemo(
+    () => reportMovements.filter((m) => m.type === 'IN').reduce((t, m) => t + m.quantity, 0),
+    [reportMovements]
+  )
+  const reportOut = useMemo(
+    () => reportMovements.filter((m) => m.type === 'OUT').reduce((t, m) => t + m.quantity, 0),
+    [reportMovements]
+  )
+
+  async function submitJson(url: string, method: string, body: unknown) {
+    const response = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) throw new Error((data as { error?: string }).error || 'Terjadi kesalahan.')
+    return data
+  }
+
+  const handleItemSubmit = async () => {
+    if (!itemForm) return
+    setSaving(true)
+    setError('')
+    try {
+      const payload = {
+        code: itemForm.code,
+        name: itemForm.name,
+        unit: itemForm.unit,
+        categoryId: itemForm.categoryId ? Number(itemForm.categoryId) : null,
+        minStock: Number(itemForm.minStock) || 0,
+        notes: itemForm.notes,
+      }
+      if (itemForm.id) {
+        await submitJson(`/api/inventory/items/${itemForm.id}`, 'PATCH', payload)
+        flash('Barang berhasil diperbarui.')
+      } else {
+        await submitJson('/api/inventory/items', 'POST', payload)
+        flash('Barang berhasil ditambahkan.')
+      }
+      setItemForm(null)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan barang.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDeleteItem = async (item: InventoryItem) => {
+    if (!window.confirm(`Hapus barang "${item.name}"? Mutasi & permintaan terkait juga akan terhapus.`)) return
+    setSaving(true)
+    setError('')
+    try {
+      await submitJson(`/api/inventory/items/${item.id}`, 'DELETE', {})
+      flash('Barang berhasil dihapus.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus barang.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleCategorySubmit = async () => {
+    if (!categoryName.trim()) return
+    setSaving(true)
+    setError('')
+    try {
+      await submitJson('/api/inventory/categories', 'POST', { name: categoryName })
+      setCategoryName('')
+      flash('Kategori berhasil ditambahkan.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan kategori.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleMovementSubmit = async () => {
+    if (!movementForm.itemId) {
+      setError('Pilih barang terlebih dahulu.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      await submitJson('/api/inventory/movements', 'POST', {
+        itemId: Number(movementForm.itemId),
+        type: movementForm.type,
+        quantity: Number(movementForm.quantity) || 0,
+        date: movementForm.date,
+        code: movementForm.code,
+        partyName: movementForm.partyName,
+        note: movementForm.note,
+      })
+      setMovementForm({ itemId: '', type: 'IN', quantity: '1', date: today, code: '', partyName: '', note: '' })
+      flash('Mutasi stok berhasil dicatat.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan mutasi stok.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleRequestSubmit = async () => {
+    if (!requestForm.itemId) {
+      setError('Pilih barang terlebih dahulu.')
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      await submitJson('/api/inventory/requests', 'POST', {
+        itemId: Number(requestForm.itemId),
+        quantity: Number(requestForm.quantity) || 0,
+        requesterName: requestForm.requesterName,
+        requesterDivision: requestForm.requesterDivision,
+        note: requestForm.note,
+      })
+      setRequestForm({ itemId: '', quantity: '1', requesterName: currentUserName, requesterDivision: '', note: '' })
+      flash('Permintaan barang berhasil dibuat.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan permintaan barang.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleRequestAction = async (request: InventoryRequest, action: 'process' | 'cancel') => {
+    const label = action === 'process' ? 'proses (stok keluar)' : 'batalkan'
+    if (!window.confirm(`Yakin ingin ${label} permintaan untuk "${request.itemName}"?`)) return
+    setSaving(true)
+    setError('')
+    try {
+      await submitJson(`/api/inventory/requests/${request.id}`, 'PATCH', { action })
+      flash(action === 'process' ? 'Permintaan diproses, stok berkurang.' : 'Permintaan dibatalkan.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses permintaan.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleImportExcel = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setImporting(true)
+    setError('')
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await fetch('/api/inventory/import', { method: 'POST', body: formData })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error((data as { error?: string }).error || 'Gagal mengimpor file.')
+      flash((data as { message?: string }).message || 'Import selesai.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengimpor file Excel.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const handlePoleSubmit = async () => {
+    if (!poleForm) return
+    setError('')
+    try {
+      const url = poleForm.id
+        ? `/api/inventory/assets?id=${poleForm.id}`
+        : '/api/inventory/assets'
+      const method = poleForm.id ? 'PATCH' : 'POST'
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: poleForm.code,
+          name: poleForm.name,
+          address: poleForm.address,
+          latitude: poleForm.latitude,
+          longitude: poleForm.longitude,
+          status: poleForm.status,
+          notes: poleForm.notes,
+          popId: poleForm.popId,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error((data as { error?: string }).error || 'Gagal menyimpan tiang.')
+      flash((data as { message?: string }).message || 'Tiang berhasil disimpan.')
+      setPoleForm(null)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan tiang.')
+    }
+  }
+
+  const handlePoleDelete = async (id: number) => {
+    if (!window.confirm('Hapus tiang ini?')) return
+    fetch(`/api/inventory/assets?id=${id}`, { method: 'DELETE' })
+      .then(async (response) => response.json().catch(() => ({})))
+      .then((data) => {
+        flash((data as { message?: string }).message || 'Tiang dihapus.')
+        return loadAll()
+      })
+      .catch(() => setError('Gagal menghapus tiang.'))
+  }
+
+  const statusBadge = (status: InventoryRequest['status']) => {
+    const map: Record<InventoryRequest['status'], string> = {
+      OPEN: 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+      DONE: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+      CANCEL: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+    }
+    const labels: Record<InventoryRequest['status'], string> = {
+      OPEN: 'Menunggu',
+      DONE: 'Selesai',
+      CANCEL: 'Dibatalkan',
+    }
+    return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${map[status]}`}>{labels[status]}</span>
+  }
+
+  const summaryCards = [
+    { label: 'Jenis Barang', value: summary?.totalItems ?? 0, icon: Package, tone: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-300' },
+    { label: 'Total Stok', value: summary?.totalStock ?? 0, icon: Boxes, tone: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300' },
+    { label: 'Stok Menipis', value: summary?.lowStockCount ?? 0, icon: AlertTriangle, tone: 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-300' },
+    { label: 'Permintaan Baru', value: summary?.openRequests ?? 0, icon: ClipboardList, tone: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300' },
+    { label: 'Stok Masuk (Bulan Ini)', value: summary?.stockInThisMonth ?? 0, icon: ArrowDownToLine, tone: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300' },
+    { label: 'Stok Keluar (Bulan Ini)', value: summary?.stockOutThisMonth ?? 0, icon: ArrowUpFromLine, tone: 'text-orange-600 bg-orange-50 dark:bg-orange-950/50 dark:text-orange-300' },
+  ]
+
+  return (
+    <div className="space-y-4 pb-8 sm:space-y-5">
+      <section className="rounded-2xl border border-blue-100 bg-gradient-to-r from-white via-blue-50 to-sky-100 p-5 shadow-sm dark:border-blue-900/50 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              <Boxes className="h-7 w-7 text-blue-600 dark:text-blue-300" /> Inventory
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              Kelola master barang, stok masuk/keluar, dan permintaan barang General Affair.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+        {summaryCards.map((card) => (
+          <Card key={card.label} className="p-3 shadow-sm">
+            <div className={`mb-2 inline-flex h-8 w-8 items-center justify-center rounded-lg ${card.tone}`}>
+              <card.icon className="h-4 w-4" />
+            </div>
+            <p className="text-xl font-bold text-ink">{formatNumber(card.value)}</p>
+            <p className="text-[11px] font-medium text-ink-muted">{card.label}</p>
+          </Card>
+        ))}
+      </div>
+
+      {notice ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+          {notice}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+          {error}
+        </div>
+      ) : null}
+
+      <Card className="p-4 shadow-sm sm:p-5">
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {(Object.keys(TAB_LABELS) as TabKey[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                tab === key ? 'bg-blue-600 text-white shadow-sm' : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+              }`}
+            >
+              {TAB_LABELS[key]}
+            </button>
+          ))}
+        </div>
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-muted">
+            <Loader2 className="h-4 w-4 animate-spin" /> Memuat data inventory...
+          </div>
+        ) : (
+          <>
+            {tab === 'barang' ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                    <input
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Cari nama / kode / kategori"
+                      className={`${inputClass} pl-9`}
+                    />
+                  </div>
+                  <button type="button" className={primaryButton} onClick={() => setItemForm(emptyItemForm())}>
+                    <Plus className="h-4 w-4" /> Barang Baru
+                  </button>
+                  <label className={`${ghostButton} cursor-pointer ${importing ? 'opacity-60' : ''}`}>
+                    {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                    {importing ? 'Mengimpor...' : 'Import Excel'}
+                    <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImportExcel} disabled={importing} />
+                  </label>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">Kode</th>
+                        <th className="px-3 py-2 font-semibold">Nama Barang</th>
+                        <th className="px-3 py-2 font-semibold">Kategori</th>
+                        <th className="px-3 py-2 text-right font-semibold">Stok</th>
+                        <th className="px-3 py-2 text-right font-semibold">Min</th>
+                        <th className="px-3 py-2 font-semibold">Satuan</th>
+                        <th className="px-3 py-2 text-right font-semibold">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-3 py-8 text-center text-ink-muted">
+                            Belum ada data barang.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredItems.map((item) => (
+                          <tr key={item.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2 font-mono text-xs text-ink-muted">{item.code}</td>
+                            <td className="px-3 py-2 font-semibold text-ink">
+                              {item.name}
+                              {item.stock < item.minStock ? (
+                                <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
+                                  Stok menipis
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="px-3 py-2 text-ink-muted">{item.categoryName ?? '-'}</td>
+                            <td className="px-3 py-2 text-right font-bold text-ink">{formatNumber(item.stock)}</td>
+                            <td className="px-3 py-2 text-right text-ink-muted">{formatNumber(item.minStock)}</td>
+                            <td className="px-3 py-2 text-ink-muted">{item.unit}</td>
+                            <td className="px-3 py-2">
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  className={ghostButton}
+                                  onClick={() =>
+                                    setItemForm({
+                                      id: item.id,
+                                      code: item.code,
+                                      name: item.name,
+                                      unit: item.unit,
+                                      categoryId: item.categoryId ? String(item.categoryId) : '',
+                                      minStock: String(item.minStock),
+                                      notes: item.notes ?? '',
+                                    })
+                                  }
+                                >
+                                  <Pencil className="h-3.5 w-3.5" /> Edit
+                                </button>
+                                <button type="button" className={dangerButton} onClick={() => handleDeleteItem(item)}>
+                                  <Trash2 className="h-3.5 w-3.5" /> Hapus
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            {tab === 'kategori' ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-[220px] flex-1">
+                    <label className={labelClass}>Nama Kategori</label>
+                    <input
+                      value={categoryName}
+                      onChange={(event) => setCategoryName(event.target.value)}
+                      placeholder="Contoh: Perangkat Jaringan"
+                      className={inputClass}
+                    />
+                  </div>
+                  <button type="button" className={primaryButton} onClick={handleCategorySubmit} disabled={saving}>
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Tambah
+                  </button>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {categories.length === 0 ? (
+                    <p className="col-span-full py-6 text-center text-sm text-ink-muted">Belum ada kategori.</p>
+                  ) : (
+                    categories.map((category) => (
+                      <div key={category.id} className="flex items-center justify-between rounded-lg border border-line bg-surface-muted px-3 py-2">
+                        <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                          <Layers className="h-4 w-4 text-blue-500" /> {category.name}
+                        </span>
+                        <span className="text-xs text-ink-muted">{formatNumber(category.itemCount ?? 0)} barang</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {tab === 'mutasi' ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label className={labelClass}>Barang</label>
+                    <select
+                      value={movementForm.itemId}
+                      onChange={(event) => setMovementForm({ ...movementForm, itemId: event.target.value })}
+                      className={inputClass}
+                    >
+                      <option value="">Pilih barang</option>
+                      {items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} ({item.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Jenis</label>
+                    <select
+                      value={movementForm.type}
+                      onChange={(event) => setMovementForm({ ...movementForm, type: event.target.value })}
+                      className={inputClass}
+                    >
+                      <option value="IN">Masuk</option>
+                      <option value="OUT">Keluar</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Jumlah</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={movementForm.quantity}
+                      onChange={(event) => setMovementForm({ ...movementForm, quantity: event.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Kode</label>
+                    <input
+                      value={movementForm.code}
+                      onChange={(event) => setMovementForm({ ...movementForm, code: event.target.value })}
+                      placeholder="Contoh: .018"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Nama</label>
+                    <input
+                      value={movementForm.partyName}
+                      onChange={(event) => setMovementForm({ ...movementForm, partyName: event.target.value })}
+                      placeholder="Nama teknisi / sumber"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Tanggal</label>
+                    <input
+                      type="date"
+                      value={movementForm.date}
+                      onChange={(event) => setMovementForm({ ...movementForm, date: event.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Catatan</label>
+                    <input
+                      value={movementForm.note}
+                      onChange={(event) => setMovementForm({ ...movementForm, note: event.target.value })}
+                      placeholder="Opsional"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <button type="button" className={primaryButton} onClick={handleMovementSubmit} disabled={saving}>
+                      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Catat Mutasi
+                    </button>
+                  </div>
+                </div>
+
+                {movements.length >= INVENTORY_LIST_LIMIT ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                    Menampilkan {formatNumber(INVENTORY_LIST_LIMIT)} mutasi terbaru. Data yang lebih lama tidak ditampilkan.
+                  </div>
+                ) : null}
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[820px] border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">Tanggal</th>
+                        <th className="px-3 py-2 font-semibold">Barang</th>
+                        <th className="px-3 py-2 font-semibold">Kode</th>
+                        <th className="px-3 py-2 font-semibold">Nama</th>
+                        <th className="px-3 py-2 font-semibold">Jenis</th>
+                        <th className="px-3 py-2 text-right font-semibold">Jumlah</th>
+                        <th className="px-3 py-2 font-semibold">Catatan</th>
+                        <th className="px-3 py-2 font-semibold">Dicatat oleh</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {movements.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-3 py-8 text-center text-ink-muted">
+                            Belum ada mutasi stok.
+                          </td>
+                        </tr>
+                      ) : (
+                        movements.map((movement) => (
+                          <tr key={movement.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2 text-ink-muted">{movement.date}</td>
+                            <td className="px-3 py-2 font-semibold text-ink">
+                              {movement.itemName}
+                              <span className="ml-1 font-mono text-xs font-normal text-ink-muted">({movement.itemCode})</span>
+                            </td>
+                            <td className="px-3 py-2 font-mono text-ink-muted">{movement.code || '-'}</td>
+                            <td className="px-3 py-2 text-ink-muted">{movement.partyName || '-'}</td>
+                            <td className="px-3 py-2">
+                              {movement.type === 'IN' ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                  <ArrowDownToLine className="h-3 w-3" /> Masuk
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
+                                  <ArrowUpFromLine className="h-3 w-3" /> Keluar
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold text-ink">
+                              {formatNumber(movement.quantity)} {movement.unit ?? ''}
+                            </td>
+                            <td className="px-3 py-2 text-ink-muted">{movement.note || '-'}</td>
+                            <td className="px-3 py-2 text-ink-muted">{movement.createdByName || '-'}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            {tab === 'permintaan' ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label className={labelClass}>Barang</label>
+                    <select
+                      value={requestForm.itemId}
+                      onChange={(event) => setRequestForm({ ...requestForm, itemId: event.target.value })}
+                      className={inputClass}
+                    >
+                      <option value="">Pilih barang</option>
+                      {items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} ({item.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Jumlah</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={requestForm.quantity}
+                      onChange={(event) => setRequestForm({ ...requestForm, quantity: event.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Pemohon</label>
+                    <input
+                      value={requestForm.requesterName}
+                      onChange={(event) => setRequestForm({ ...requestForm, requesterName: event.target.value })}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Divisi / Unit</label>
+                    <input
+                      value={requestForm.requesterDivision}
+                      onChange={(event) => setRequestForm({ ...requestForm, requesterDivision: event.target.value })}
+                      placeholder="Opsional"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <label className={labelClass}>Catatan</label>
+                    <input
+                      value={requestForm.note}
+                      onChange={(event) => setRequestForm({ ...requestForm, note: event.target.value })}
+                      placeholder="Opsional"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <button type="button" className={primaryButton} onClick={handleRequestSubmit} disabled={saving}>
+                      {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Buat Permintaan
+                    </button>
+                  </div>
+                </div>
+
+                {requests.length >= INVENTORY_LIST_LIMIT ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                    Menampilkan {formatNumber(INVENTORY_LIST_LIMIT)} permintaan terbaru. Data yang lebih lama tidak ditampilkan.
+                  </div>
+                ) : null}
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">Tanggal</th>
+                        <th className="px-3 py-2 font-semibold">Barang</th>
+                        <th className="px-3 py-2 text-right font-semibold">Jumlah</th>
+                        <th className="px-3 py-2 font-semibold">Pemohon</th>
+                        <th className="px-3 py-2 font-semibold">Status</th>
+                        <th className="px-3 py-2 text-right font-semibold">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {requests.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-8 text-center text-ink-muted">
+                            Belum ada permintaan barang.
+                          </td>
+                        </tr>
+                      ) : (
+                        requests.map((request) => (
+                          <tr key={request.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2 text-ink-muted">{request.createdAt}</td>
+                            <td className="px-3 py-2 font-semibold text-ink">
+                              {request.itemName}
+                              <span className="ml-1 font-mono text-xs font-normal text-ink-muted">({request.itemCode})</span>
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold text-ink">
+                              {formatNumber(request.quantity)} {request.unit ?? ''}
+                            </td>
+                            <td className="px-3 py-2 text-ink-muted">
+                              {request.requesterName}
+                              {request.requesterDivision ? ` · ${request.requesterDivision}` : ''}
+                            </td>
+                            <td className="px-3 py-2">{statusBadge(request.status)}</td>
+                            <td className="px-3 py-2">
+                              {request.status === 'OPEN' ? (
+                                <div className="flex justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                                    onClick={() => handleRequestAction(request, 'process')}
+                                    disabled={saving}
+                                  >
+                                    <Check className="h-3.5 w-3.5" /> Proses
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={dangerButton}
+                                    onClick={() => handleRequestAction(request, 'cancel')}
+                                    disabled={saving}
+                                  >
+                                    <Ban className="h-3.5 w-3.5" /> Batal
+                                  </button>
+                                </div>
+                              ) : (
+                                <p className="text-right text-xs text-ink-muted">
+                                  {request.processedByName ? `oleh ${request.processedByName}` : '-'}
+                                </p>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            {tab === 'laporan' ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                    <ClipboardList className="h-4 w-4 text-blue-500" /> Rekap Stok Barang
+                  </h3>
+                  <button type="button" className={ghostButton} onClick={() => window.print()}>
+                    <Printer className="h-4 w-4" /> Cetak
+                  </button>
+                </div>
+
+                {lowStockItems.length > 0 ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                    {lowStockItems.length} barang memiliki stok di bawah batas minimum.
+                  </div>
+                ) : null}
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[620px] border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">Kode</th>
+                        <th className="px-3 py-2 font-semibold">Barang</th>
+                        <th className="px-3 py-2 font-semibold">Kategori</th>
+                        <th className="px-3 py-2 text-right font-semibold">Stok</th>
+                        <th className="px-3 py-2 text-right font-semibold">Min</th>
+                        <th className="px-3 py-2 font-semibold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-8 text-center text-ink-muted">
+                            Belum ada data barang.
+                          </td>
+                        </tr>
+                      ) : (
+                        items.map((item) => (
+                          <tr key={item.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2 font-mono text-xs text-ink-muted">{item.code}</td>
+                            <td className="px-3 py-2 font-semibold text-ink">{item.name}</td>
+                            <td className="px-3 py-2 text-ink-muted">{item.categoryName ?? '-'}</td>
+                            <td className="px-3 py-2 text-right font-bold text-ink">
+                              {formatNumber(item.stock)} {item.unit}
+                            </td>
+                            <td className="px-3 py-2 text-right text-ink-muted">{formatNumber(item.minStock)}</td>
+                            <td className="px-3 py-2">
+                              {item.stock < item.minStock ? (
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
+                                  Perlu Restock
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                  Aman
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="rounded-xl border border-line p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                      <ClipboardList className="h-4 w-4 text-blue-500" /> Laporan Stok per Item
+                    </h3>
+                    {reportItem ? (
+                      <button type="button" className={ghostButton} onClick={() => window.print()}>
+                        <Printer className="h-4 w-4" /> Cetak
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="mb-3 max-w-sm">
+                    <label className={labelClass}>Pilih barang untuk melihat mutasi harian</label>
+                    <select
+                      value={reportItemId}
+                      onChange={(event) => setReportItemId(event.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">-- Pilih barang --</option>
+                      {items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} ({item.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {reportItem ? (
+                    <div className="print:block">
+                      <div className="mb-2 text-base font-semibold text-ink">
+                        Nama Item: {reportItem.name}
+                        <span className="ml-2 text-sm font-normal text-ink-muted">({reportItem.code})</span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse border border-line text-sm">
+                          <thead>
+                            <tr className="bg-amber-600 text-white">
+                              <th className="border border-amber-700 px-3 py-2 text-center font-semibold">No</th>
+                              <th className="border border-amber-700 px-3 py-2 text-left font-semibold">Hari / Tanggal</th>
+                              <th className="border border-amber-700 px-3 py-2 text-left font-semibold">Kode</th>
+                              <th className="border border-amber-700 px-3 py-2 text-left font-semibold">Nama</th>
+                              <th className="border border-amber-700 px-3 py-2 text-right font-semibold">In</th>
+                              <th className="border border-amber-700 px-3 py-2 text-right font-semibold">Out</th>
+                              <th className="border border-amber-700 px-3 py-2 text-left font-semibold">Keterangan</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {reportMovements.length === 0 ? (
+                              <tr>
+                                <td colSpan={7} className="border border-line px-3 py-6 text-center text-ink-muted">
+                                  Belum ada mutasi untuk barang ini.
+                                </td>
+                              </tr>
+                            ) : (
+                              reportMovements.map((movement, index) => (
+                                <tr key={movement.id} className="odd:bg-white even:bg-amber-50/40">
+                                  <td className="border border-line px-3 py-2 text-center">{index + 1}</td>
+                                  <td className="border border-line px-3 py-2">{movement.date}</td>
+                                  <td className="border border-line px-3 py-2 font-mono">{movement.code || '-'}</td>
+                                  <td className="border border-line px-3 py-2">{movement.partyName || '-'}</td>
+                                  <td className="border border-line px-3 py-2 text-right">
+                                    {movement.type === 'IN' ? formatNumber(movement.quantity) : ''}
+                                  </td>
+                                  <td className="border border-line px-3 py-2 text-right">
+                                    {movement.type === 'OUT' ? formatNumber(movement.quantity) : ''}
+                                  </td>
+                                  <td className="border border-line px-3 py-2">{movement.note || '-'}</td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-amber-600 font-bold text-white">
+                              <td colSpan={4} className="border border-amber-700 px-3 py-2 text-center">
+                                TOTAL SISA
+                              </td>
+                              <td className="border border-amber-700 px-3 py-2 text-right">{formatNumber(reportIn)}</td>
+                              <td className="border border-amber-700 px-3 py-2 text-right">{formatNumber(reportOut)}</td>
+                              <td className="border border-amber-700 px-3 py-2 text-right">
+                                {formatNumber(reportIn - reportOut)}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-sm text-ink-muted">
+                      Pilih barang terlebih dahulu untuk melihat laporan stok harian.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {tab === 'asset' ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl border border-line bg-surface p-3">
+                    <div className="text-xs font-semibold text-ink-muted">Total ODC</div>
+                    <div className="mt-1 text-2xl font-bold text-blue-600">
+                      {assetTotals.odc}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface p-3">
+                    <div className="text-xs font-semibold text-ink-muted">Total ODP</div>
+                    <div className="mt-1 text-2xl font-bold text-emerald-600">
+                      {assetTotals.odp}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface p-3">
+                    <div className="text-xs font-semibold text-ink-muted">Total Tiang</div>
+                    <div className="mt-1 text-2xl font-bold text-orange-600">
+                      {assetTotals.tiang}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface p-3">
+                    <div className="text-xs font-semibold text-ink-muted">Tanpa Koordinat</div>
+                    <div className="mt-1 text-2xl font-bold text-rose-600">
+                      {assetTotals.noCoord}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(['ALL', 'ODC', 'ODP', 'TIANG'] as const).map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => { setAssetType(type); setAssetPage(1) }}
+                          className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                            assetType === type
+                              ? 'bg-blue-600 text-white'
+                              : 'border border-line text-ink-muted hover:bg-surface-muted'
+                          }`}
+                        >
+                          {type === 'ALL' ? 'Semua' : type}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="max-w-xs">
+                      <select
+                        value={assetPop}
+                        onChange={(event) => { setAssetPop(event.target.value); setAssetPage(1) }}
+                        className={inputClass}
+                      >
+                        <option value="all">Semua POP</option>
+                        {assetPops.map((pop) => (
+                          <option key={pop.id} value={pop.id}>
+                            {pop.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={`${ghostButton} ${showAssetMap ? '' : 'border-blue-300 text-blue-600 bg-blue-50'}`}
+                      onClick={() => setShowAssetMap((prev) => !prev)}
+                    >
+                      <MapPin className="h-4 w-4" /> {showAssetMap ? 'Sembunyikan Peta' : 'Tampilkan Peta'}
+                    </button>
+                    <button
+                      type="button"
+                      className={primaryButton}
+                      onClick={() =>
+                        setPoleForm({
+                          id: null,
+                          code: '',
+                          name: '',
+                          address: '',
+                          latitude: '',
+                          longitude: '',
+                          status: 'Tegak',
+                          notes: '',
+                          popId: '',
+                        })
+                      }
+                    >
+                      <Plus className="h-4 w-4" /> Tiang Baru
+                    </button>
+                  </div>
+                </div>
+
+                {showAssetMap ? (
+                  <InventoryAssetMap
+                    assets={
+                      assetType === 'ALL'
+                        ? (assets as AssetPoint[])
+                        : (assets.filter((a) => a.type === assetType) as AssetPoint[])
+                    }
+                  />
+                ) : null}
+
+                <div className="overflow-x-auto rounded-xl border border-line">
+                  <table className="w-full min-w-[800px] border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-line bg-surface-muted text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">Tipe</th>
+                        <th className="px-3 py-2 font-semibold">Nama</th>
+                        <th className="px-3 py-2 font-semibold">Kode</th>
+                        <th className="px-3 py-2 font-semibold">POP</th>
+                        <th className="px-3 py-2 font-semibold">Lokasi</th>
+                        <th className="px-3 py-2 text-right font-semibold">Koordinat</th>
+                        <th className="px-3 py-2 text-right font-semibold">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {assets.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-3 py-8 text-center text-ink-muted">
+                            Tidak ada data asset.
+                          </td>
+                        </tr>
+                      ) : assets.map((asset) => (
+                        <tr key={`${asset.type}-${asset.source}-${asset.id}`} className="border-b border-line/70 last:border-0">
+                          <td className="px-3 py-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                asset.type === 'ODC'
+                                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                                  : asset.type === 'ODP'
+                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                  : 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
+                              }`}
+                            >
+                              {asset.type}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 font-semibold text-ink">{asset.name}</td>
+                          <td className="px-3 py-2 font-mono text-xs text-ink-muted">{asset.code}</td>
+                          <td className="px-3 py-2 text-ink-muted">{asset.popName || '-'}</td>
+                          <td className="px-3 py-2 text-ink-muted">{asset.address || '-'}</td>
+                          <td className="px-3 py-2 text-right font-mono text-xs text-ink-muted">
+                            {asset.latitude !== null
+                              ? `${asset.latitude}, ${asset.longitude}`
+                              : <span className="text-rose-500">belum ada</span>}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {asset.source === 'pole' ? (
+                              <div className="flex justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPoleForm({
+                                      id: asset.id,
+                                      code: asset.code,
+                                      name: asset.name,
+                                      address: asset.address,
+                                      latitude: asset.latitude?.toString() ?? '',
+                                      longitude: asset.longitude?.toString() ?? '',
+                                      status: asset.status ?? 'Tegak',
+                                      notes: '',
+                                      popId: asset.popId?.toString() ?? '',
+                                    })
+                                  }
+                                  className="rounded-md border border-line p-1 text-ink-muted hover:bg-surface-muted"
+                                  aria-label="Edit tiang"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePoleDelete(asset.id)}
+                                  className="rounded-md border border-rose-200 p-1 text-rose-600 hover:bg-rose-50"
+                                  aria-label="Hapus tiang"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-ink-muted">data ODP</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
+                  <div className="flex items-center gap-2">
+                    <span>Tampilkan</span>
+                    <select
+                      value={assetPageSize}
+                      onChange={(event) => { setAssetPageSize(Number(event.target.value)); setAssetPage(1) }}
+                      className={`${inputClass} w-auto py-1`}
+                    >
+                      {[25, 50, 100].map((size) => (
+                        <option key={size} value={size}>{size} data</option>
+                      ))}
+                    </select>
+                    <span>dari {assetPagination.total.toLocaleString()} total</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setAssetPage((p) => Math.max(1, p - 1))}
+                      disabled={!assetPagination.hasPrev}
+                      className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
+                    >
+                      Sebelumnya
+                    </button>
+                    <span className="px-2 text-sm font-semibold text-ink">
+                      {assetPage} / {assetPagination.totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAssetPage((p) => p + 1)}
+                      disabled={!assetPagination.hasNext}
+                      className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-xs text-ink-muted">
+                  <MapPin className="mr-1 inline h-3 w-3" />
+                  ODC, ODP, dan Tiang bersumber dari data modul jaringan yang dikelola teknisi/NOC (read-only di Inventory).
+                  Tiang tanpa ODP dapat ditambahkan manual di sini.
+                </p>
+              </div>
+            ) : null}
+          </>
+        )}
+      </Card>
+
+      {itemForm ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="mt-10 w-full max-w-lg rounded-2xl border border-line bg-surface p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-ink">{itemForm.id ? 'Edit Barang' : 'Barang Baru'}</h2>
+              <button type="button" onClick={() => setItemForm(null)} className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={labelClass}>Kode Barang</label>
+                <input
+                  value={itemForm.code}
+                  onChange={(event) => setItemForm({ ...itemForm, code: event.target.value })}
+                  placeholder="Contoh: ONT-001"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Satuan</label>
+                <input
+                  value={itemForm.unit}
+                  onChange={(event) => setItemForm({ ...itemForm, unit: event.target.value })}
+                  placeholder="pcs / set / unit"
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={labelClass}>Nama Barang</label>
+                <input
+                  value={itemForm.name}
+                  onChange={(event) => setItemForm({ ...itemForm, name: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Kategori</label>
+                <select
+                  value={itemForm.categoryId}
+                  onChange={(event) => setItemForm({ ...itemForm, categoryId: event.target.value })}
+                  className={inputClass}
+                >
+                  <option value="">Tanpa kategori</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Stok Minimum</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={itemForm.minStock}
+                  onChange={(event) => setItemForm({ ...itemForm, minStock: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={labelClass}>Catatan</label>
+                <input
+                  value={itemForm.notes}
+                  onChange={(event) => setItemForm({ ...itemForm, notes: event.target.value })}
+                  placeholder="Opsional"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className={ghostButton} onClick={() => setItemForm(null)} disabled={saving}>
+                Batal
+              </button>
+              <button type="button" className={primaryButton} onClick={handleItemSubmit} disabled={saving}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Simpan
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {poleForm ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="mt-8 w-full max-w-lg rounded-2xl border border-line bg-surface p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-bold text-ink">
+                <MapPin className="h-4 w-4 text-orange-500" />
+                {poleForm.id ? 'Edit Tiang' : 'Tambah Tiang Baru'}
+              </h2>
+              <button type="button" onClick={() => setPoleForm(null)} className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Nama Tiang *</label>
+                  <input
+                    value={poleForm.name}
+                    onChange={(event) => setPoleForm({ ...poleForm, name: event.target.value })}
+                    placeholder="Contoh: Tiang Jl. Sudirman"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>POP</label>
+                  <select
+                    value={poleForm.popId}
+                    onChange={(event) => setPoleForm({ ...poleForm, popId: event.target.value })}
+                    className={inputClass}
+                  >
+                    <option value="">Tanpa POP</option>
+                    {assetPops.map((pop) => (
+                      <option key={pop.id} value={pop.id}>
+                        {pop.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Kode</label>
+                  <input
+                    value={poleForm.code}
+                    onChange={(event) => setPoleForm({ ...poleForm, code: event.target.value })}
+                    placeholder="Opsional"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Status</label>
+                  <input
+                    value={poleForm.status}
+                    onChange={(event) => setPoleForm({ ...poleForm, status: event.target.value })}
+                    placeholder="Tegak"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Latitude</label>
+                  <input
+                    value={poleForm.latitude}
+                    onChange={(event) => setPoleForm({ ...poleForm, latitude: event.target.value })}
+                    placeholder="-6.7500"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Longitude</label>
+                  <input
+                    value={poleForm.longitude}
+                    onChange={(event) => setPoleForm({ ...poleForm, longitude: event.target.value })}
+                    placeholder="111.0500"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Lokasi / Alamat</label>
+                <input
+                  value={poleForm.address}
+                  onChange={(event) => setPoleForm({ ...poleForm, address: event.target.value })}
+                  placeholder="Opsional"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Catatan</label>
+                <input
+                  value={poleForm.notes}
+                  onChange={(event) => setPoleForm({ ...poleForm, notes: event.target.value })}
+                  placeholder="Opsional"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" className={ghostButton} onClick={() => setPoleForm(null)}>
+                Batal
+              </button>
+              <button type="button" className={primaryButton} onClick={handlePoleSubmit}>
+                Simpan
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -18,6 +18,7 @@ export type AppMenuKey =
   | 'sales-report'
   | 'noc-report'
   | 'manager-reports'
+  | 'inventory'
   | 'hr'
   | 'settings'
 
@@ -96,6 +97,17 @@ export function isSalesSupervisor(
 
 export function isReadOnlyRole(role?: string | null) {
   return normalizeRole(role) === 'PRIORITY'
+}
+
+/**
+ * Sub role GA Inventory: akun role GENERAL_AFFAIR dengan sub divisi Inventory.
+ * Hanya sub role ini yang boleh mengakses modul Inventory.
+ */
+export function isGaInventory(role?: string | null, subdivision?: string | null) {
+  return (
+    normalizeRole(role) === 'GENERAL_AFFAIR' &&
+    String(subdivision ?? '').trim().toLowerCase() === 'inventory'
+  )
 }
 
 const PRIORITY_ALLOWED_API_WRITES = new Set([
@@ -276,6 +288,8 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return '/noc-daily-report'
     case 'manager-reports':
       return '/manager-reports'
+    case 'inventory':
+      return '/inventory'
     case 'hr':
       return '/hr'
   }
@@ -312,7 +326,7 @@ function settingsSet(items: AppSettingsKey[]) {
  * Daily Activity diperuntukkan untuk:
  * - Developer, Admin, Priority (selalu all access)
  * - Jabatan General Manager, Manager, SPV, Leader, PIC
- * - General Affair dengan sub divisi Legal
+ * - General Affair dengan sub divisi Legal atau Inventory
  */
 export function canAccessDailyActivity(
   role?: string | null,
@@ -324,7 +338,7 @@ export function canAccessDailyActivity(
 
   if (roleUpper === 'GENERAL_AFFAIR') {
     const sub = String(subdivision ?? '').trim().toLowerCase()
-    return sub === 'legal'
+    return sub === 'legal' || sub === 'inventory'
   }
 
   const pos = String(position ?? '').trim().toLowerCase()
@@ -388,6 +402,8 @@ function getAccessibleMenus(
     }
   } else if (roleUpper === 'GENERAL_AFFAIR') {
     menus = menuSet(['dashboard', 'hr'])
+    // Sub role GA Inventory mendapat modul Inventory; sub role lain tidak.
+    if (isGaInventory(roleUpper, subdivision)) menus.add('inventory')
   } else if (roleUpper === 'OPERASIONAL') {
     menus = menuSet(['dashboard', 'list', 'trouble-ticket', 'odp', 'dismantle', 'isolir'])
   } else if (roleUpper === 'MARKETING') {
@@ -602,6 +618,8 @@ export function canMutateMenu(
       return roleUpper === 'MARKETING'
     case 'noc-report':
       return roleUpper === 'NOC'
+    case 'inventory':
+      return isGaInventory(roleUpper, subdivision)
     case 'hr':
       return roleUpper === 'HR'
     default:

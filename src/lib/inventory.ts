@@ -1,0 +1,189 @@
+/**
+ * Aturan & validasi modul GA Inventory (master barang, mutasi stok, permintaan).
+ * Dipakai bersama oleh API route dan test agar perilaku konsisten.
+ */
+
+import { jakartaDayKey } from '@/lib/jakarta-time'
+
+/** Batas jumlah baris mutasi/permintaan yang dikembalikan endpoint daftar. */
+export const INVENTORY_LIST_LIMIT = 500
+
+export const INVENTORY_MOVEMENT_TYPES = ['IN', 'OUT'] as const
+export type InventoryMovementType = (typeof INVENTORY_MOVEMENT_TYPES)[number]
+
+export const INVENTORY_REQUEST_STATUSES = ['OPEN', 'DONE', 'CANCEL'] as const
+export type InventoryRequestStatus = (typeof INVENTORY_REQUEST_STATUSES)[number]
+
+export const INVENTORY_REQUEST_STATUS_LABELS: Record<InventoryRequestStatus, string> = {
+  OPEN: 'Menunggu Diproses',
+  DONE: 'Selesai',
+  CANCEL: 'Dibatalkan',
+}
+
+export const INVENTORY_DEFAULT_UNIT = 'pcs'
+export const INVENTORY_MAX_QUANTITY = 1_000_000
+
+export type InventoryCategoryInput = { name: string }
+export type InventoryItemInput = {
+  code: string
+  name: string
+  unit: string
+  categoryId: number | null
+  minStock: number
+  notes: string
+}
+export type InventoryMovementInput = {
+  itemId: number
+  type: InventoryMovementType
+  quantity: number
+  date: string
+  code: string
+  partyName: string
+  note: string
+}
+export type InventoryRequestInput = {
+  itemId: number
+  quantity: number
+  requesterName: string
+  requesterDivision: string
+  note: string
+}
+
+export function isInventoryMovementType(value: unknown): value is InventoryMovementType {
+  return (INVENTORY_MOVEMENT_TYPES as readonly string[]).includes(String(value ?? '').trim().toUpperCase())
+}
+
+export function isInventoryRequestStatus(value: unknown): value is InventoryRequestStatus {
+  return (INVENTORY_REQUEST_STATUSES as readonly string[]).includes(String(value ?? '').trim().toUpperCase())
+}
+
+function toPositiveInt(value: unknown): number | null {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return null
+  const rounded = Math.floor(num)
+  if (rounded < 0 || rounded > INVENTORY_MAX_QUANTITY) return null
+  return rounded
+}
+
+/** Tanggal kalender (YYYY-MM-DD) tanpa bagian waktu. */
+export function isEmptyOrValidInventoryDate(value: unknown): value is string {
+  const text = String(value ?? '').trim()
+  if (!text) return false
+  const parsed = new Date(`${text}T00:00:00.000Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text
+}
+
+export function parseInventoryCategoryInput(input: unknown): InventoryCategoryInput | null {
+  if (!input || typeof input !== 'object') return null
+  const value = input as Record<string, unknown>
+  const name = String(value.name ?? '').trim()
+  if (!name || name.length > 120) return null
+  return { name }
+}
+
+export function parseInventoryItemInput(input: unknown): InventoryItemInput | null {
+  if (!input || typeof input !== 'object') return null
+  const value = input as Record<string, unknown>
+
+  const code = String(value.code ?? '').trim()
+  const name = String(value.name ?? '').trim()
+  if (!code || code.length > 60) return null
+  if (!name || name.length > 160) return null
+
+  const unitRaw = String(value.unit ?? '').trim() || INVENTORY_DEFAULT_UNIT
+  if (unitRaw.length > 24) return null
+
+  const minStock = toPositiveInt(value.minStock ?? 0)
+  if (minStock === null) return null
+
+  let categoryId: number | null = null
+  if (value.categoryId !== null && value.categoryId !== undefined && String(value.categoryId).trim() !== '') {
+    const parsed = Number(value.categoryId)
+    if (!Number.isInteger(parsed) || parsed <= 0) return null
+    categoryId = parsed
+  }
+
+  const notes = String(value.notes ?? '')
+  if (notes.length > 500) return null
+
+  return { code, name, unit: unitRaw, categoryId, minStock, notes }
+}
+
+export function parseInventoryMovementInput(input: unknown): InventoryMovementInput | null {
+  if (!input || typeof input !== 'object') return null
+  const value = input as Record<string, unknown>
+
+  const itemId = Number(value.itemId)
+  if (!Number.isInteger(itemId) || itemId <= 0) return null
+
+  const type = String(value.type ?? '').trim().toUpperCase()
+  if (!isInventoryMovementType(type)) return null
+
+  const quantity = toPositiveInt(value.quantity)
+  if (quantity === null || quantity <= 0) return null
+
+  const date = String(value.date ?? '').trim() || jakartaDayKey(new Date())
+  if (!isEmptyOrValidInventoryDate(date)) return null
+
+  const code = String(value.code ?? '').trim()
+  if (code.length > 60) return null
+
+  const partyName = String(value.partyName ?? '').trim()
+  if (partyName.length > 120) return null
+
+  const note = String(value.note ?? '')
+  if (note.length > 500) return null
+
+  return { itemId, type, quantity, date, code, partyName, note }
+}
+
+export function parseInventoryRequestInput(input: unknown): InventoryRequestInput | null {
+  if (!input || typeof input !== 'object') return null
+  const value = input as Record<string, unknown>
+
+  const itemId = Number(value.itemId)
+  if (!Number.isInteger(itemId) || itemId <= 0) return null
+
+  const quantity = toPositiveInt(value.quantity)
+  if (quantity === null || quantity <= 0) return null
+
+  const requesterName = String(value.requesterName ?? '').trim()
+  if (!requesterName || requesterName.length > 120) return null
+
+  const requesterDivision = String(value.requesterDivision ?? '').trim()
+  if (requesterDivision.length > 120) return null
+
+  const note = String(value.note ?? '')
+  if (note.length > 500) return null
+
+  return { itemId, quantity, requesterName, requesterDivision, note }
+}
+
+/**
+ * Saldo stok dihitung dari mutasi: total IN dikurangi total OUT.
+ * Nilai boleh negatif bila data tidak konsisten agar tetap terlihat.
+ */
+export function computeInventoryStock(
+  movements: Array<{ type: string; quantity: number | string }>
+): number {
+  return movements.reduce((total, movement) => {
+    const quantity = Number(movement.quantity) || 0
+    const type = String(movement.type ?? '').trim().toUpperCase()
+    if (type === 'IN') return total + quantity
+    if (type === 'OUT') return total - quantity
+    return total
+  }, 0)
+}
+
+/** Normalisasi baris numerik dari PostgreSQL (mis. BIGINT/string) ke number. */
+export function normalizeInventoryRow<T extends Record<string, unknown>>(
+  row: T,
+  numberKeys: readonly string[]
+): T {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      numberKeys.includes(key) ? Number(value ?? 0) : value,
+    ])
+  ) as T
+}

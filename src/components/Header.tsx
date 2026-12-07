@@ -1,6 +1,6 @@
 'use client'
 
-import { User, LogOut, ChevronDown, LayoutDashboard, FileInput, List, Settings, Ban, Wifi, MapPinned, ClipboardList, Wrench, Calendar, Target, FileText, TrendingUp, Fingerprint } from 'lucide-react'
+import { User, LogOut, ChevronDown, LayoutDashboard, FileInput, List, Settings, Ban, Wifi, MapPinned, ClipboardList, Wrench, Calendar, Target, FileText, TrendingUp, Fingerprint, Boxes } from 'lucide-react'
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
@@ -143,6 +143,7 @@ export function Header({ user }: { user: SessionUser }) {
         ...(canAccessMenu(user?.role, 'list') ? [{ href: getMenuHref('list', roleDivision), label: 'List Data', icon: List }] : []),
         ...(canAccessMenu(user?.role, 'marketing-activities', user?.position, user?.subdivision) ? [{ href: getMenuHref('marketing-activities', roleDivision), label: 'Aktivitas Marketing', icon: ClipboardList }] : []),
         ...(canAccessMenu(user?.role, 'daily-activity', user?.position, user?.subdivision) ? [{ href: '/daily-activity', label: 'Daily Activity', icon: ClipboardList }] : []),
+        ...(canAccessMenu(user?.role, 'inventory', user?.position, user?.subdivision, user?.division) ? [{ href: '/inventory', label: 'Inventory', icon: Boxes }] : []),
         ...(canShowMenuInNavigation(user?.role, 'cs-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/cs-report', label: 'Laporan', icon: FileText }] : []),
         ...(canShowMenuInNavigation(user?.role, 'sales-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/sales-daily-report', label: 'Laporan Penjualan', icon: FileText }] : []),
         ...(canShowMenuInNavigation(user?.role, 'noc-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/noc-daily-report', label: 'Laporan NOC', icon: FileText }] : []),

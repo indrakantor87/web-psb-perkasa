@@ -16,6 +16,7 @@ Kategori perubahan:
 ## [Unreleased]
 
 ### Added
+- Modul **Inventory GA** (`/inventory`) khusus sub role **GA Inventory** (role General Affair dengan sub divisi Inventory): master barang & kategori, pencatatan stok masuk/keluar, permintaan barang, serta laporan & rekap stok; tersedia melalui header, sidebar, dan pintasan navigasi mobile. Menu ini tidak muncul untuk role dan sub divisi lain.
 - Dashboard Manager Pemasaran & Pelayanan kini menampilkan section "Progres Laporan Harian" yang merangkum kepatuhan pengisian laporan (CS, NOC, Digital Creator, Penjualan) beserta metrik utama terakumulasi periode berjalan, agar manager dapat memantau progress real time.
 
 ### Fixed

@@ -1,0 +1,109 @@
+import { prisma } from '@/lib/prisma'
+
+/**
+ * Skema modul GA Inventory dibuat otomatis saat pertama kali dipakai
+ * (pola lazy-ensure yang sama dengan laporan harian CS/NOC/Penjualan),
+ * sehingga tidak memerlukan migrasi Prisma terpisah.
+ */
+type GlobalState = {
+  __ensureInventorySchema?: Promise<void>
+}
+
+const globalState = globalThis as unknown as GlobalState
+
+async function ensureInventorySchema() {
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_categories" (
+      "id" SERIAL PRIMARY KEY,
+      "name" TEXT NOT NULL UNIQUE,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_items" (
+      "id" SERIAL PRIMARY KEY,
+      "code" TEXT NOT NULL UNIQUE,
+      "name" TEXT NOT NULL,
+      "unit" TEXT NOT NULL DEFAULT 'pcs',
+      "categoryId" INTEGER REFERENCES "inventory_categories"("id") ON DELETE SET NULL,
+      "minStock" INTEGER NOT NULL DEFAULT 0,
+      "notes" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_items_categoryId_idx" ON "inventory_items"("categoryId");
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_stock_movements" (
+      "id" SERIAL PRIMARY KEY,
+      "itemId" INTEGER NOT NULL REFERENCES "inventory_items"("id") ON DELETE CASCADE,
+      "type" TEXT NOT NULL,
+      "quantity" INTEGER NOT NULL,
+      "date" DATE NOT NULL DEFAULT CURRENT_DATE,
+      "note" TEXT NOT NULL DEFAULT '',
+      "code" TEXT NOT NULL DEFAULT '',
+      "partyName" TEXT NOT NULL DEFAULT '',
+      "createdById" INTEGER,
+      "createdByName" TEXT,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  // Kompatibilitas untuk tabel yang sudah dibuat sebelum kolom code/partyName ditambahkan.
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE "inventory_stock_movements" ADD COLUMN IF NOT EXISTS "code" TEXT NOT NULL DEFAULT '';
+  `)
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE "inventory_stock_movements" ADD COLUMN IF NOT EXISTS "partyName" TEXT NOT NULL DEFAULT '';
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_stock_movements_itemId_idx" ON "inventory_stock_movements"("itemId");
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_stock_movements_date_idx" ON "inventory_stock_movements"("date");
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_requests" (
+      "id" SERIAL PRIMARY KEY,
+      "itemId" INTEGER NOT NULL REFERENCES "inventory_items"("id") ON DELETE CASCADE,
+      "quantity" INTEGER NOT NULL,
+      "requesterName" TEXT NOT NULL,
+      "requesterDivision" TEXT NOT NULL DEFAULT '',
+      "status" TEXT NOT NULL DEFAULT 'OPEN',
+      "note" TEXT NOT NULL DEFAULT '',
+      "processedById" INTEGER,
+      "processedByName" TEXT,
+      "processedAt" TIMESTAMP(3),
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_requests_itemId_idx" ON "inventory_requests"("itemId");
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_requests_status_idx" ON "inventory_requests"("status");
+  `)
+}
+
+export async function ensureInventorySchemaOnce() {
+  if (!globalState.__ensureInventorySchema) {
+    globalState.__ensureInventorySchema = ensureInventorySchema().catch((error) => {
+      globalState.__ensureInventorySchema = undefined
+      throw error
+    })
+  }
+
+  await globalState.__ensureInventorySchema
+}

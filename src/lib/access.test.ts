@@ -17,6 +17,7 @@ import {
   canRunAttendanceOperations,
   isAccountOwnerScopedRole,
   isDeveloperRole,
+  isGaInventory,
   isPriorityMutationBlocked,
   isReadOnlyRole,
   isMarketingNameScopedRole,
@@ -428,4 +429,29 @@ test('marketing-name scope covers MARKETING and CREATOR_DIGITAL only', () => {
   for (const role of ['ADMIN', 'DEVELOPER', 'PRIORITY', 'CS', 'NOC', 'HR']) {
     assert.equal(isMarketingNameScopedRole(role), false, `${role} must not be name-scoped`)
   }
+})
+
+test('modul Inventory hanya untuk sub role GA Inventory', () => {
+  // GA Inventory satu-satunya yang dapat mengakses & mengubah modul Inventory.
+  assert.equal(isGaInventory('GENERAL_AFFAIR', 'Inventory'), true)
+  assert.equal(canAccessMenu('GENERAL_AFFAIR', 'inventory', null, 'Inventory', 'General Affair'), true)
+  assert.equal(canMutateMenu('GENERAL_AFFAIR', 'inventory', null, 'Inventory', 'General Affair'), true)
+  assert.equal(
+    canShowMenuInNavigation('GENERAL_AFFAIR', 'inventory', null, 'Inventory', 'General Affair'),
+    true,
+  )
+
+  // Sub divisi General Affair lain (mis. Legal) tidak mendapat modul Inventory.
+  assert.equal(isGaInventory('GENERAL_AFFAIR', 'Legal'), false)
+  assert.equal(canAccessMenu('GENERAL_AFFAIR', 'inventory', null, 'Legal', 'General Affair'), false)
+  assert.equal(canAccessMenu('GENERAL_AFFAIR', 'inventory'), false)
+
+  // Role lain tidak melihat maupun mengakses modul Inventory.
+  for (const role of APP_ROLE_VALUES.filter((item) => item !== 'GENERAL_AFFAIR')) {
+    assert.equal(canAccessMenu(role, 'inventory'), false, `${role} must not access Inventory`)
+    assert.equal(canShowMenuInNavigation(role, 'inventory'), false, `${role} must not see Inventory`)
+  }
+
+  // GA Inventory tetap dapat mengisi Daily Activity seperti GA Legal.
+  assert.equal(canMutateMenu('GENERAL_AFFAIR', 'daily-activity', null, 'Inventory', 'General Affair'), true)
 })

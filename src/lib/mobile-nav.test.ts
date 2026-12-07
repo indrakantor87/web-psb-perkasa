@@ -128,7 +128,7 @@ test('pintasan laporan mobile hanya muncul untuk tim pemilik laporan', () => {
 test('pintasan laporan gabungan hanya untuk Manager Pemasaran dan Pelayanan', () => {
   const shortcuts = getMobileShortcuts('NOC', 'Manager', null, 'Pemasaran dan Pelayanan').map((item) => item.key)
   assert.ok(shortcuts.includes('manager-reports'), 'manager must see the combined report shortcut')
-  for (const key of ['cs-report', 'noc-report', 'laporan', 'sales-report']) {
+  for (const key of ['cs-report', 'noc-report', 'laporan', 'sales-report'] as const) {
     assert.equal(shortcuts.includes(key), false, `manager must not see the ${key} shortcut`)
   }
   assert.equal(
@@ -149,6 +149,26 @@ test('pintasan laporan gabungan hanya untuk Manager Pemasaran dan Pelayanan', ()
 test('Beranda menyertakan Daily Activity sesuai jabatan dan sub divisi', () => {
   assert.ok(getMobileShortcuts('OPERASIONAL', 'Manager').some((item) => item.key === 'daily-activity'))
   assert.ok(getMobileShortcuts('GENERAL_AFFAIR', null, 'Legal').some((item) => item.key === 'daily-activity'))
+})
+
+test('pintasan Inventory hanya muncul untuk sub role GA Inventory', () => {
+  assert.ok(
+    getMobileShortcuts('GENERAL_AFFAIR', null, 'Inventory').some((item) => item.key === 'inventory'),
+    'GA Inventory harus melihat pintasan Inventory di Beranda',
+  )
+  assert.equal(
+    getMobileShortcuts('GENERAL_AFFAIR', null, 'Legal').some((item) => item.key === 'inventory'),
+    false,
+    'GA Legal tidak boleh melihat pintasan Inventory',
+  )
+  for (const role of APP_ROLE_VALUES) {
+    if (role === 'GENERAL_AFFAIR') continue
+    assert.equal(
+      getMobileShortcuts(role).some((item) => item.key === 'inventory'),
+      false,
+      `${role} tidak boleh melihat pintasan Inventory`,
+    )
+  }
 })
 
 test('Beranda teknisi tidak menampilkan ringkasan PSB global', () => {

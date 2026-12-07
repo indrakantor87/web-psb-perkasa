@@ -1,6 +1,7 @@
 import {
   Activity,
   Ban,
+  Boxes,
   CalendarDays,
   ClipboardList,
   FileInput,
@@ -47,6 +48,7 @@ export const mobileMenuEntries: MobileMenuEntry[] = [
   { key: 'campaigns', label: 'Campaign', detail: 'Kelola campaign', group: 'Digital', activePath: '/campaigns', icon: Megaphone, tone: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300' },
   { key: 'laporan', label: 'Laporan', detail: 'Laporan performa konten harian', group: 'Digital', activePath: '/laporan', icon: FileText, tone: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-950/60 dark:text-fuchsia-300' },
   { key: 'hr', label: 'Absensi Karyawan', shortLabel: 'Absen', detail: 'Data absensi dari mesin fingerprint', group: 'HR', activePath: '/hr', icon: Fingerprint, tone: 'bg-lime-50 text-lime-700 dark:bg-lime-950/60 dark:text-lime-300' },
+  { key: 'inventory', label: 'Inventory', shortLabel: 'Stok', detail: 'Kelola stok & permintaan barang', group: 'HR', activePath: '/inventory', icon: Boxes, tone: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' },
 ]
 
 export const MOBILE_PRIMARY_ORDER: MobileMenuKey[] = [
@@ -64,6 +66,7 @@ export const MOBILE_PRIMARY_ORDER: MobileMenuKey[] = [
   'campaigns',
   'marketing-activities',
   'daily-activity',
+  'inventory',
   'hr',
 ]
 
