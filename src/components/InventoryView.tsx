@@ -168,6 +168,8 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [notice, setNotice] = useState('')
 
   const [search, setSearch] = useState('')
+  const [itemPage, setItemPage] = useState(1)
+  const [itemPageSize, setItemPageSize] = useState(25)
   const [itemForm, setItemForm] = useState<ItemFormState | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [reportItemId, setReportItemId] = useState('')
@@ -286,6 +288,17 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         (item.categoryName ?? '').toLowerCase().includes(keyword)
     )
   }, [items, search])
+
+  const itemTotalPages = Math.max(1, Math.ceil(filteredItems.length / itemPageSize))
+  const itemSafePage = Math.min(itemPage, itemTotalPages)
+  const pagedItems = useMemo(() => {
+    const start = (itemSafePage - 1) * itemPageSize
+    return filteredItems.slice(start, start + itemPageSize)
+  }, [filteredItems, itemSafePage, itemPageSize])
+
+  useEffect(() => {
+    setItemPage(1)
+  }, [search, itemPageSize])
 
   const lowStockItems = useMemo(() => items.filter((item) => item.stock < item.minStock), [items])
 
@@ -652,7 +665,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                           </td>
                         </tr>
                       ) : (
-                        filteredItems.map((item) => (
+                        pagedItems.map((item) => (
                           <tr key={item.id} className="border-b border-line/70 last:border-0">
                             <td className="px-3 py-2 font-mono text-xs text-ink-muted">{item.code}</td>
                             <td className="px-3 py-2 font-semibold text-ink">
@@ -709,6 +722,45 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     </tbody>
                   </table>
                 </div>
+
+                {filteredItems.length > 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
+                    <div className="flex items-center gap-2">
+                      <span>Tampilkan</span>
+                      <select
+                        value={itemPageSize}
+                        onChange={(event) => setItemPageSize(Number(event.target.value))}
+                        className={`${inputClass} w-auto py-1`}
+                      >
+                        {[25, 50, 100].map((size) => (
+                          <option key={size} value={size}>{size} data</option>
+                        ))}
+                      </select>
+                      <span>dari {formatNumber(filteredItems.length)} barang</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setItemPage((p) => Math.max(1, p - 1))}
+                        disabled={itemSafePage <= 1}
+                        className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
+                      >
+                        Sebelumnya
+                      </button>
+                      <span className="px-2 text-sm font-semibold text-ink">
+                        {itemSafePage} / {itemTotalPages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setItemPage((p) => Math.min(itemTotalPages, p + 1))}
+                        disabled={itemSafePage >= itemTotalPages}
+                        className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
+                      >
+                        Berikutnya
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
