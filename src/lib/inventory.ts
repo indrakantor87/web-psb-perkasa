@@ -31,6 +31,12 @@ export type InventoryItemInput = {
   categoryId: number | null
   minStock: number
   notes: string
+  pic: string
+  location: string
+  condition: string
+  purchaseDate: string | null
+  issueDate: string | null
+  price: number | null
 }
 export type InventoryMovementInput = {
   itemId: number
@@ -81,6 +87,29 @@ export function parseInventoryCategoryInput(input: unknown): InventoryCategoryIn
   return { name }
 }
 
+function parseOptionalDate(value: unknown): string | null {
+  const text = String(value ?? '').trim()
+  if (!text || text === '-') return null
+  return isEmptyOrValidInventoryDate(text) ? text : null
+}
+
+function parseOptionalPrice(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value) : null
+  const text = String(value).trim().replace(/[^\d,-]/g, '')
+  if (!text) return null
+  let normalized = text
+  if (text.includes(',') && text.includes('.')) {
+    normalized = text.replace(/\./g, '').replace(',', '.')
+  } else if (text.includes(',')) {
+    normalized = text.replace(',', '')
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
+    normalized = text.replace(/\./g, '')
+  }
+  const num = Number(normalized)
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : null
+}
+
 export function parseInventoryItemInput(input: unknown): InventoryItemInput | null {
   if (!input || typeof input !== 'object') return null
   const value = input as Record<string, unknown>
@@ -106,7 +135,18 @@ export function parseInventoryItemInput(input: unknown): InventoryItemInput | nu
   const notes = String(value.notes ?? '')
   if (notes.length > 500) return null
 
-  return { code, name, unit: unitRaw, categoryId, minStock, notes }
+  const pic = String(value.pic ?? '').trim()
+  if (pic.length > 120) return null
+  const location = String(value.location ?? '').trim()
+  if (location.length > 160) return null
+  const condition = String(value.condition ?? '').trim()
+  if (condition.length > 120) return null
+
+  const purchaseDate = parseOptionalDate(value.purchaseDate)
+  const issueDate = parseOptionalDate(value.issueDate)
+  const price = parseOptionalPrice(value.price)
+
+  return { code, name, unit: unitRaw, categoryId, minStock, notes, pic, location, condition, purchaseDate, issueDate, price }
 }
 
 export function parseInventoryMovementInput(input: unknown): InventoryMovementInput | null {

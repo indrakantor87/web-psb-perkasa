@@ -1,14 +1,19 @@
 /**
- * Parser import Excel untuk laporan stok barang (format ledger per item).
+ * Parser import Excel untuk modul Inventory.
  *
- * Format file yang didukung (sesuai laporan harian stok yang dikirim ke grup):
- *   Baris "Nama Item: <nama barang>" (opsional, bila tidak ada pakai nama sheet)
- *   Header: No | Hari/Tanggal | Kode | Nama | In | Out | Keterangan
- *   Baris data
- *   Baris "TOTAL SISA" (diabaikan)
+ * Mendukung tiga format (auto-detect per sheet):
+ *   1. Mutasi stok (ledger In/Out)   — contoh: LAPORAN MODEM DAN ADAPTOR
+ *      Header: No | Hari/Tanggal | Kode | Nama | In | Out | Keterangan
+ *      Bisa ada beberapa tabel berdampingan dalam satu sheet.
  *
- * Satu file bisa memuat banyak tabel barang (dibatasi dengan "Nama Item:")
- * dan/atau banyak sheet.
+ *   2. Saldo stok harian (stok per hari) — contoh: CEKLIS BARANG GUDANG
+ *      Header: No | Nama Barang | Satuan | <tanggal> | <tanggal> | ...
+ *      Mutasi dihitung dari selisih saldo antar hari.
+ *
+ *   3. Register aset tetap              — contoh: DATA ASSET 2026
+ *      Header: No | Nama Barang | Kode Barang | Unit | Tanggal Pembelian |
+ *              Tanggal Pengeluaran | PIC | Lokasi | Ket | Harga
+ *      Menghasilkan barang (dengan atribut aset) + mutasi masuk awal.
  */
 
 import type { XLSX$Utils, WorkSheet } from 'xlsx'
@@ -23,7 +28,23 @@ export type InventoryImportMovement = {
   note: string
 }
 
-type HeaderMap = Array<{ column: number; field: InventoryMovementField }>
+export type InventoryImportAsset = {
+  name: string
+  code: string
+  unit: string
+  quantity: number
+  purchaseDate: string | null
+  issueDate: string | null
+  pic: string
+  location: string
+  condition: string
+  price: number | null
+}
+
+export type ParsedImport = {
+  movements: InventoryImportMovement[]
+  assets: InventoryImportAsset[]
+}
 
 type InventoryMovementField = 'date' | 'code' | 'partyName' | 'in' | 'out' | 'note'
 
@@ -66,7 +87,7 @@ function cellValue(sheet: WorkSheet, utils: XLSX$Utils, row: number, column: num
 
 function parseImportNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '' || value === '-') return null
-  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : null
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? Math.round(value) : null
   let text = String(value).trim().replace(/[^\d,-]/g, '')
   if (!text) return null
   if (text.includes(',') && text.includes('.')) {
@@ -78,6 +99,23 @@ function parseImportNumber(value: unknown): number | null {
   }
   const num = Number(text)
   return Number.isFinite(num) && num > 0 ? Math.round(num) : null
+}
+
+function parseImportPrice(value: unknown): number | null {
+  if (value === null || value === undefined || value === '' || value === '-') return null
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value) : null
+  const text = String(value).trim().replace(/[^\d,-]/g, '')
+  if (!text) return null
+  let normalized = text
+  if (text.includes(',') && text.includes('.')) {
+    normalized = text.replace(/\./g, '').replace(',', '')
+  } else if (text.includes(',')) {
+    normalized = text.replace(',', '')
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
+    normalized = text.replace(/\./g, '')
+  }
+  const num = Number(normalized)
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : null
 }
 
 function parseImportDate(value: unknown): string | null {
@@ -96,20 +134,25 @@ function parseImportDate(value: unknown): string | null {
     return `${yyyy}-${mm}-${dd}`
   }
   const text = String(value ?? '').trim()
-  if (!text) return null
+  if (!text || text === '-') return null
   const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
   const local = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/)
+  const monthText = text.match(/^(\d{1,2})[- ]?([A-Za-z]{3,})[- ]?(\d{2,4})$/)
   let year: number
   let month: number
   let day: number
   if (iso) {
-    year = Number(iso[1])
-    month = Number(iso[2])
-    day = Number(iso[3])
+    year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3])
   } else if (local) {
-    day = Number(local[1])
-    month = Number(local[2])
-    year = Number(local[3])
+    day = Number(local[1]); month = Number(local[2]); year = Number(local[3])
+    if (year < 100) year += 2000
+  } else if (monthText) {
+    day = Number(monthText[1])
+    const monthNames = ['jan','feb','mar','apr','mei','jun','jul','agu','sep','okt','nov','des']
+    const m = monthText[2].toLowerCase().slice(0, 3)
+    month = monthNames.indexOf(m) + 1
+    year = Number(monthText[3])
+    if (month <= 0) return null
     if (year < 100) year += 2000
   } else {
     return null
@@ -140,18 +183,23 @@ export function extractItemNameFromLabel(value: unknown): string | null {
   return text || null
 }
 
-/**
- * Mendeteksi baris header tabel mutasi (harus ada kolom In dan Out).
- * Mengembalikan indeks baris dan peta kolom, atau null bila tidak ketemu.
- */
-export function findMovementHeader(
-  sheet: WorkSheet,
-  utils: XLSX$Utils,
-  rows: unknown[][]
-): { row: number; fields: HeaderMap } | null {
-  const columnCount = Math.max(0, ...rows.slice(0, 25).map((row) => row.length))
-  for (let headerRow = 0; headerRow < Math.min(rows.length, 40); headerRow++) {
-    const fields: HeaderMap = []
+// ===========================================================================
+// 1. FORMAT MUTASI (ledger In/Out) — multi-tabel per sheet
+// ===========================================================================
+
+type MovementHeader = {
+  row: number
+  fields: Array<{ column: number; field: InventoryMovementField }>
+}
+
+/** Cari semua blok header mutasi In+Out+Tanggal dalam satu sheet. */
+function findAllMovementHeaders(sheet: WorkSheet, utils: XLSX$Utils, rows: unknown[][]): MovementHeader[] {
+  const headers: MovementHeader[] = []
+  const columnCount = Math.max(0, ...rows.slice(0, 30).map((row) => row.length))
+  const maxRow = Math.min(rows.length, 60)
+
+  for (let headerRow = 0; headerRow < maxRow; headerRow++) {
+    const fields: Array<{ column: number; field: InventoryMovementField }> = []
     for (let column = 0; column < columnCount; column++) {
       const label = normalizeHeader(cellValue(sheet, utils, headerRow, column))
       const field = mapMovementHeader(label)
@@ -160,64 +208,84 @@ export function findMovementHeader(
     const hasIn = fields.some((f) => f.field === 'in')
     const hasOut = fields.some((f) => f.field === 'out')
     const hasDate = fields.some((f) => f.field === 'date')
-    if (hasIn && hasOut && hasDate) return { row: headerRow, fields }
+    if (hasIn && hasOut && hasDate) {
+      headers.push({ row: headerRow, fields })
+    }
   }
-  return null
+  return headers
 }
 
 /**
- * Memindai sheet dan mengembalikan daftar mutasi yang berhasil diparse.
- * Mendukung banyak tabel barang dalam satu sheet (dibatasi baris "Nama Item:").
+ * Parse satu blok tabel mutasi (dari header tertentu).
+ * `currentItem` = nama barang saat ini (dari baris "Nama Item:" sebelumnya).
  */
-export function parseInventoryImportSheet(
+function parseMovementBlock(
   sheet: WorkSheet,
   utils: XLSX$Utils,
-  sheetName: string
+  rows: unknown[][],
+  header: MovementHeader,
+  nextHeaderRow: number,
+  defaultItemName: string
 ): InventoryImportMovement[] {
-  const rows = utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    defval: null,
-    raw: true,
-    blankrows: true,
-  })
-  if (!rows.length) return []
-
-  const movements: InventoryImportMovement[] = []
-  const header = findMovementHeader(sheet, utils, rows)
-  if (!header) return movements
-
   const dateCol = header.fields.find((f) => f.field === 'date')?.column
   const inCol = header.fields.find((f) => f.field === 'in')?.column
   const outCol = header.fields.find((f) => f.field === 'out')?.column
   const codeCol = header.fields.find((f) => f.field === 'code')?.column
   const nameCol = header.fields.find((f) => f.field === 'partyName')?.column
   const noteCol = header.fields.find((f) => f.field === 'note')?.column
-  if (dateCol === undefined || inCol === undefined || outCol === undefined) return movements
+  if (dateCol === undefined || inCol === undefined || outCol === undefined) return []
 
-  let currentItem = sheetName.trim()
+  // Rentang kolom blok ini sampai header berikutnya.
+  const minCol = Math.min(...header.fields.map((f) => f.column))
+  const maxCol = Math.max(...header.fields.map((f) => f.column)) + 3
 
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+  const movements: InventoryImportMovement[] = []
+  let currentItem = defaultItemName.trim()
+
+  // Cari nama item di baris di atas header dalam rentang kolom blok ini.
+  for (let r = header.row - 1; r >= Math.max(0, header.row - 4); r--) {
+    for (let c = minCol; c <= maxCol && c < (rows[r]?.length ?? 0); c++) {
+      const val = String(rows[r][c] ?? '').trim()
+      if (!val) continue
+      if (/NAMA\s*ITEM/i.test(val)) continue
+      if (/(^|\s)(NO|HARI|TANGGAL|TGL|KODE|NAMA|IN|OUT|KETERANGAN|TOTAL|SISA|STOK)(\s|$)/i.test(val)) continue
+      if (/^\d+$/.test(val)) continue
+      if (val.length > 2 && val.length < 80) {
+        currentItem = val
+        break
+      }
+    }
+    if (currentItem && currentItem !== defaultItemName.trim()) break
+  }
+
+  for (let rowIndex = header.row + 1; rowIndex < nextHeaderRow; rowIndex++) {
     const row = rows[rowIndex] ?? []
     const firstCell = String(row[0] ?? '').trim()
 
-    // Cek apakah baris ini mendeklarasikan nama item baru.
-    if (/NAMA\s*ITEM/i.test(firstCell)) {
-      const fromFirst = extractItemNameFromLabel(firstCell)
-      if (fromFirst) {
-        currentItem = fromFirst
-        continue
-      }
-      const nextCell = row[1]
-      const fromNext = extractItemNameFromLabel(nextCell)
-      if (fromNext) {
-        currentItem = fromNext
-        continue
+    // Cek baris "Nama Item:" di kolom manapun dalam blok ini.
+    let itemLabel: string | null = null
+    for (let c = minCol; c < Math.min(row.length, maxCol); c++) {
+      const cell = String(row[c] ?? '').trim()
+      if (/NAMA\s*ITEM/i.test(cell)) {
+        const fromThis = extractItemNameFromLabel(cell)
+        if (fromThis) {
+          itemLabel = fromThis
+          break
+        }
+        const next = row[c + 1]
+        const fromNext = extractItemNameFromLabel(next)
+        if (fromNext) {
+          itemLabel = fromNext
+          break
+        }
       }
     }
+    if (itemLabel) {
+      currentItem = itemLabel
+      continue
+    }
 
-    // Lewati baris header dan baris TOTAL.
-    if (rowIndex <= header.row) continue
-    if (/TOTAL|SISA/.test(firstCell.toUpperCase())) continue
+    if (/TOTAL|SISA/i.test(firstCell)) continue
 
     const date = parseImportDate(cellValue(sheet, utils, rowIndex, dateCol))
     if (!date) continue
@@ -227,8 +295,7 @@ export function parseInventoryImportSheet(
     if (inQty === null && outQty === null) continue
 
     const code = codeCol !== undefined ? String(cellValue(sheet, utils, rowIndex, codeCol) ?? '').trim() : ''
-    const partyName =
-      nameCol !== undefined ? String(cellValue(sheet, utils, rowIndex, nameCol) ?? '').trim() : ''
+    const partyName = nameCol !== undefined ? String(cellValue(sheet, utils, rowIndex, nameCol) ?? '').trim() : ''
     const note = noteCol !== undefined ? String(cellValue(sheet, utils, rowIndex, noteCol) ?? '').trim() : ''
 
     if (inQty !== null) {
@@ -256,4 +323,171 @@ export function parseInventoryImportSheet(
   }
 
   return movements
+}
+
+/** Parse semua tabel mutasi dalam sheet. Nama item diambil dari ringkasan atas bila perlu. */
+export function parseInventoryImportSheet(
+  sheet: WorkSheet,
+  utils: XLSX$Utils,
+  sheetName: string
+): ParsedImport {
+  const rows = utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    defval: null,
+    raw: true,
+    blankrows: true,
+  })
+  if (!rows.length) return { movements: [], assets: [] }
+
+  // Cek format aset lebih dulu (header khas PIC/Lokasi/Harga).
+  const asset = parseAssetSheet(sheet, utils, rows)
+  if (asset.assets.length > 0) return asset
+
+  // Cek format saldo stok harian.
+  const balance = parseStockBalanceSheet(sheet, utils, rows)
+  if (balance.movements.length > 0) return balance
+
+  // Fallback ke format mutasi (ledger In/Out).
+  const headers = findAllMovementHeaders(sheet, utils, rows)
+  if (headers.length === 0) return { movements: [], assets: [] }
+
+  const movements: InventoryImportMovement[] = []
+  for (let i = 0; i < headers.length; i++) {
+    const nextRow = i + 1 < headers.length ? headers[i + 1].row : rows.length
+    movements.push(...parseMovementBlock(sheet, utils, rows, headers[i], nextRow, sheetName))
+  }
+
+  // Filter mutasi tanpa nama item (baris kosong di tabel tanpa label).
+  return { movements: movements.filter((m) => m.itemName.trim() !== ''), assets: [] }
+}
+
+// ===========================================================================
+// 2. FORMAT SALDO STOK HARIAN (Ceklis Barang Gudang)
+// ===========================================================================
+
+function parseStockBalanceSheet(
+  sheet: WorkSheet,
+  utils: XLSX$Utils,
+  rows: unknown[][]
+): ParsedImport {
+  const columnCount = Math.max(0, ...rows.slice(0, 15).map((row) => row.length))
+  // Cari baris header: kolom "Nama Barang" + "Satuan".
+  let headerRow = -1
+  let nameCol = -1
+  let unitCol = -1
+  for (let r = 0; r < Math.min(rows.length, 15); r++) {
+    for (let c = 0; c < columnCount; c++) {
+      const label = normalizeHeader(cellValue(sheet, utils, r, c))
+      if (label === 'NAMA BARANG') nameCol = c
+      else if (label === 'SATUAN') unitCol = c
+    }
+    if (nameCol >= 0 && unitCol >= 0) {
+      headerRow = r
+      break
+    }
+  }
+  if (headerRow < 0) return { movements: [], assets: [] }
+
+  // Kolom tanggal = semua kolom setelah unitCol yang bisa diparse sebagai tanggal.
+  const dateColumns: Array<{ col: number; date: string }> = []
+  for (let c = unitCol + 1; c < columnCount; c++) {
+    const val = cellValue(sheet, utils, headerRow + 1, c) ?? cellValue(sheet, utils, headerRow, c)
+    const date = parseImportDate(val)
+    if (date) dateColumns.push({ col: c, date })
+  }
+  if (dateColumns.length < 2) return { movements: [], assets: [] }
+
+  const movements: InventoryImportMovement[] = []
+  for (let r = headerRow + 2; r < rows.length; r++) {
+    const name = String(cellValue(sheet, utils, r, nameCol) ?? '').trim()
+    if (!name) continue
+    if (/TOTAL|REKAP|JUMLAH/i.test(name)) continue
+
+    const unit = String(cellValue(sheet, utils, r, unitCol) ?? '').trim() || 'pcs'
+
+    let prevStock: number | null = null
+    for (const { col, date } of dateColumns) {
+      const raw = cellValue(sheet, utils, r, col)
+      const stock = parseImportNumber(raw)
+      if (stock === null) continue
+
+      if (prevStock !== null) {
+        const delta = stock - prevStock
+        if (delta > 0) {
+          movements.push({ itemName: name, date, code: '', partyName: '', type: 'IN', quantity: delta, note: `Saldo ${unit}` })
+        } else if (delta < 0) {
+          movements.push({ itemName: name, date, code: '', partyName: '', type: 'OUT', quantity: -delta, note: `Saldo ${unit}` })
+        }
+      }
+      prevStock = stock
+    }
+  }
+
+  return { movements, assets: [] }
+}
+
+// ===========================================================================
+// 3. FORMAT REGISTER ASET (Data Asset)
+// ===========================================================================
+
+function parseAssetSheet(
+  sheet: WorkSheet,
+  utils: XLSX$Utils,
+  rows: unknown[][]
+): ParsedImport {
+  const columnCount = Math.max(0, ...rows.slice(0, 10).map((row) => row.length))
+  let headerRow = -1
+  const cols: Record<string, number> = {}
+  for (let r = 0; r < Math.min(rows.length, 10); r++) {
+    for (let c = 0; c < columnCount; c++) {
+      const label = normalizeHeader(cellValue(sheet, utils, r, c))
+      if (label === 'NAMA BARANG') cols.name = c
+      else if (label === 'KODE BARANG') cols.code = c
+      else if (label === 'UNIT') cols.unit = c
+      else if (/(TANGGAL PEMBELIAN|TGL BELI)/.test(label)) cols.purchaseDate = c
+      else if (/(TANGGAL PENGELUARAN|TGL KELUAR)/.test(label)) cols.issueDate = c
+      else if (label === 'PIC') cols.pic = c
+      else if (label === 'LOKASI') cols.location = c
+      else if (label === 'KET' || label === 'KETERANGAN') cols.condition = c
+      else if (label === 'HARGA') cols.price = c
+    }
+    if (cols.name !== undefined && cols.unit !== undefined && (cols.pic !== undefined || cols.location !== undefined || cols.price !== undefined)) {
+      headerRow = r
+      break
+    }
+  }
+  if (headerRow < 0) return { movements: [], assets: [] }
+
+  const assets: InventoryImportAsset[] = []
+  for (let r = headerRow + 1; r < rows.length; r++) {
+    const name = String(cellValue(sheet, utils, r, cols.name) ?? '').trim()
+    if (!name) continue
+    if (/TOTAL|JUMLAH/i.test(name)) continue
+
+    const code = cols.code !== undefined ? String(cellValue(sheet, utils, r, cols.code) ?? '').trim() : ''
+    const unitRaw = cols.unit !== undefined ? String(cellValue(sheet, utils, r, cols.unit) ?? '').trim() : '1'
+    const quantity = parseImportNumber(unitRaw) ?? 1
+    const unit = parseImportNumber(unitRaw) === null ? unitRaw : 'unit'
+    const purchaseDate = cols.purchaseDate !== undefined ? parseImportDate(cellValue(sheet, utils, r, cols.purchaseDate)) : null
+    const issueDate = cols.issueDate !== undefined ? parseImportDate(cellValue(sheet, utils, r, cols.issueDate)) : null
+    const pic = cols.pic !== undefined ? String(cellValue(sheet, utils, r, cols.pic) ?? '').trim() : ''
+    const location = cols.location !== undefined ? String(cellValue(sheet, utils, r, cols.location) ?? '').trim() : ''
+    const condition = cols.condition !== undefined ? String(cellValue(sheet, utils, r, cols.condition) ?? '').trim() : ''
+    const price = cols.price !== undefined ? parseImportPrice(cellValue(sheet, utils, r, cols.price)) : null
+
+    assets.push({
+      name,
+      code,
+      unit: unit || 'pcs',
+      quantity: quantity > 0 ? quantity : 1,
+      purchaseDate,
+      issueDate,
+      pic,
+      location,
+      condition,
+      price,
+    })
+  }
+
+  return { movements: [], assets }
 }

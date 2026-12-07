@@ -53,6 +53,12 @@ type InventoryItem = {
   minStock: number
   notes: string
   stock: number
+  pic: string
+  location: string
+  condition: string
+  purchaseDate: string | null
+  issueDate: string | null
+  price: number | null
 }
 
 type InventoryMovement = {
@@ -134,10 +140,19 @@ type ItemFormState = {
   categoryId: string
   minStock: string
   notes: string
+  pic: string
+  location: string
+  condition: string
+  purchaseDate: string
+  issueDate: string
+  price: string
 }
 
 function emptyItemForm(): ItemFormState {
-  return { id: null, code: '', name: '', unit: 'pcs', categoryId: '', minStock: '0', notes: '' }
+  return {
+    id: null, code: '', name: '', unit: 'pcs', categoryId: '', minStock: '0', notes: '',
+    pic: '', location: '', condition: '', purchaseDate: '', issueDate: '', price: '',
+  }
 }
 
 export function InventoryView({ currentUserName = '' }: { currentUserName?: string }) {
@@ -317,6 +332,12 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         categoryId: itemForm.categoryId ? Number(itemForm.categoryId) : null,
         minStock: Number(itemForm.minStock) || 0,
         notes: itemForm.notes,
+        pic: itemForm.pic,
+        location: itemForm.location,
+        condition: itemForm.condition,
+        purchaseDate: itemForm.purchaseDate || null,
+        issueDate: itemForm.issueDate || null,
+        price: itemForm.price ? Number(itemForm.price) : null,
       }
       if (itemForm.id) {
         await submitJson(`/api/inventory/items/${itemForm.id}`, 'PATCH', payload)
@@ -603,7 +624,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[720px] border-collapse text-sm">
+                  <table className="w-full min-w-[960px] border-collapse text-sm">
                     <thead>
                       <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
                         <th className="px-3 py-2 font-semibold">Kode</th>
@@ -612,13 +633,17 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                         <th className="px-3 py-2 text-right font-semibold">Stok</th>
                         <th className="px-3 py-2 text-right font-semibold">Min</th>
                         <th className="px-3 py-2 font-semibold">Satuan</th>
+                        <th className="px-3 py-2 font-semibold">PIC</th>
+                        <th className="px-3 py-2 font-semibold">Lokasi</th>
+                        <th className="px-3 py-2 font-semibold">Kondisi</th>
+                        <th className="px-3 py-2 text-right font-semibold">Harga</th>
                         <th className="px-3 py-2 text-right font-semibold">Aksi</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredItems.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="px-3 py-8 text-center text-ink-muted">
+                          <td colSpan={11} className="px-3 py-8 text-center text-ink-muted">
                             Belum ada data barang.
                           </td>
                         </tr>
@@ -638,6 +663,12 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                             <td className="px-3 py-2 text-right font-bold text-ink">{formatNumber(item.stock)}</td>
                             <td className="px-3 py-2 text-right text-ink-muted">{formatNumber(item.minStock)}</td>
                             <td className="px-3 py-2 text-ink-muted">{item.unit}</td>
+                            <td className="px-3 py-2 text-ink-muted">{item.pic || '-'}</td>
+                            <td className="px-3 py-2 text-ink-muted">{item.location || '-'}</td>
+                            <td className="px-3 py-2 text-ink-muted">{item.condition || '-'}</td>
+                            <td className="px-3 py-2 text-right text-ink-muted">
+                              {item.price != null ? `Rp ${formatNumber(item.price)}` : '-'}
+                            </td>
                             <td className="px-3 py-2">
                               <div className="flex justify-end gap-2">
                                 <button
@@ -652,6 +683,12 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                                       categoryId: item.categoryId ? String(item.categoryId) : '',
                                       minStock: String(item.minStock),
                                       notes: item.notes ?? '',
+                                      pic: item.pic ?? '',
+                                      location: item.location ?? '',
+                                      condition: item.condition ?? '',
+                                      purchaseDate: item.purchaseDate ?? '',
+                                      issueDate: item.issueDate ?? '',
+                                      price: item.price != null ? String(item.price) : '',
                                     })
                                   }
                                 >
@@ -1447,6 +1484,65 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   value={itemForm.notes}
                   onChange={(event) => setItemForm({ ...itemForm, notes: event.target.value })}
                   placeholder="Opsional"
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-ink-muted">Informasi Aset</p>
+              </div>
+              <div>
+                <label className={labelClass}>PIC</label>
+                <input
+                  value={itemForm.pic}
+                  onChange={(event) => setItemForm({ ...itemForm, pic: event.target.value })}
+                  placeholder="GA / NOC / dll"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Lokasi</label>
+                <input
+                  value={itemForm.location}
+                  onChange={(event) => setItemForm({ ...itemForm, location: event.target.value })}
+                  placeholder="Ruang GA / Lt 2"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Kondisi</label>
+                <input
+                  value={itemForm.condition}
+                  onChange={(event) => setItemForm({ ...itemForm, condition: event.target.value })}
+                  placeholder="Belum Dipakai / Sudah Terpakai"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Harga (Rp)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={itemForm.price}
+                  onChange={(event) => setItemForm({ ...itemForm, price: event.target.value })}
+                  placeholder="0"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Tgl Pembelian</label>
+                <input
+                  type="date"
+                  value={itemForm.purchaseDate}
+                  onChange={(event) => setItemForm({ ...itemForm, purchaseDate: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Tgl Pengeluaran</label>
+                <input
+                  type="date"
+                  value={itemForm.issueDate}
+                  onChange={(event) => setItemForm({ ...itemForm, issueDate: event.target.value })}
                   className={inputClass}
                 />
               </div>

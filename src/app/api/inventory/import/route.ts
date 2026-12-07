@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import * as XLSX from 'xlsx'
 import { prisma } from '@/lib/prisma'
 import { guardInventory, inventoryErrorResponse } from '@/lib/inventory-api'
-import { parseInventoryImportSheet, type InventoryImportMovement } from '@/lib/inventory-import'
+import { parseInventoryImportSheet, type InventoryImportMovement, type InventoryImportAsset } from '@/lib/inventory-import'
 import { INVENTORY_MAX_QUANTITY } from '@/lib/inventory'
 
 export const runtime = 'nodejs'
@@ -30,74 +30,138 @@ export async function POST(request: Request) {
     const workbook = XLSX.read(Buffer.from(await file.arrayBuffer()), { type: 'buffer', cellDates: true })
 
     const allMovements: InventoryImportMovement[] = []
+    const allAssets: InventoryImportAsset[] = []
     for (const sheetName of workbook.SheetNames) {
       const sheet = workbook.Sheets[sheetName]
       if (!sheet) continue
-      allMovements.push(...parseInventoryImportSheet(sheet, XLSX.utils, sheetName))
+      const parsed = parseInventoryImportSheet(sheet, XLSX.utils, sheetName)
+      allMovements.push(...parsed.movements)
+      allAssets.push(...parsed.assets)
     }
 
-    if (allMovements.length === 0) {
+    if (allMovements.length === 0 && allAssets.length === 0) {
       return NextResponse.json(
-        { error: 'Tidak ada data mutasi yang dikenali. Pastikan file memiliki kolom Tanggal, In, dan Out.' },
+        { error: 'Tidak ada data yang dikenali. Pastikan file memiliki format mutasi (In/Out), saldo stok harian, atau register aset.' },
         { status: 400 }
       )
     }
-    if (allMovements.length > MAX_IMPORT_ROWS) {
+    if (allMovements.length + allAssets.length > MAX_IMPORT_ROWS) {
       return NextResponse.json({ error: `File melebihi batas ${MAX_IMPORT_ROWS.toLocaleString('id-ID')} baris data.` }, { status: 413 })
     }
 
-    // Pastikan semua barang ada; buat otomatis bila belum.
-    const itemNames = Array.from(new Set(allMovements.map((m) => m.itemName.trim()).filter(Boolean)))
-    for (const itemName of itemNames) {
-      const code = `AUTO-${itemName.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)}`
+    const result = { imported: 0, failed: 0, items: 0, assets: 0, errors: [] as string[] }
+
+    // --- Proses aset (register aset tetap) ---
+    for (const asset of allAssets) {
+      // Kode: pakai dari file, atau generate dari nama.
+      let code = asset.code.trim()
+      if (!code) {
+        code = `ASET-${asset.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36)}`
+      }
+
       const existing = await prisma.$queryRaw<Array<{ id: number }>>`
-        SELECT "id" FROM "inventory_items" WHERE "name" = ${itemName} LIMIT 1
+        SELECT "id" FROM "inventory_items" WHERE "code" = ${code} LIMIT 1
       `
-      if (existing.length === 0) {
-        await prisma.$executeRawUnsafe(`
-          INSERT INTO "inventory_items" ("code", "name", "unit", "minStock", "notes")
-          VALUES ($1, $2, 'pcs', 0, '')
-          ON CONFLICT ("code") DO NOTHING
-        `, code, itemName)
+
+      let itemId: number
+      if (existing.length > 0) {
+        itemId = existing[0].id
+        await prisma.$queryRaw`
+          UPDATE "inventory_items"
+          SET "name" = ${asset.name}, "unit" = ${asset.unit},
+              "pic" = ${asset.pic}, "location" = ${asset.location},
+              "condition" = ${asset.condition},
+              "purchaseDate" = ${asset.purchaseDate ?? null},
+              "issueDate" = ${asset.issueDate ?? null},
+              "price" = ${asset.price ?? null}
+          WHERE "id" = ${itemId}
+        `
+      } else {
+        const created = await prisma.$queryRaw<Array<{ id: number }>>`
+          INSERT INTO "inventory_items"
+            ("code", "name", "unit", "minStock", "notes",
+             "pic", "location", "condition", "purchaseDate", "issueDate", "price")
+          VALUES
+            (${code}, ${asset.name}, ${asset.unit}, 0, '',
+             ${asset.pic}, ${asset.location}, ${asset.condition},
+             ${asset.purchaseDate ?? null}, ${asset.issueDate ?? null}, ${asset.price ?? null})
+          RETURNING "id"
+        `
+        itemId = created[0].id
+        result.items++
       }
-    }
 
-    const items = await prisma.$queryRaw<Array<{ id: number; name: string }>>`
-      SELECT "id", "name" FROM "inventory_items"
-    `
-    const itemIdByName = new Map(items.map((item) => [item.name, item.id]))
-
-    const result = { imported: 0, failed: 0, items: itemNames.length, errors: [] as string[] }
-
-    for (const movement of allMovements) {
-      const itemId = itemIdByName.get(movement.itemName)
-      if (!itemId) {
-        result.failed++
-        if (result.errors.length < 5) result.errors.push(`Barang "${movement.itemName}" tidak ditemukan.`)
-        continue
-      }
-      if (movement.quantity <= 0 || movement.quantity > INVENTORY_MAX_QUANTITY) {
-        result.failed++
-        if (result.errors.length < 5) result.errors.push(`Jumlah tidak valid untuk ${movement.itemName}.`)
-        continue
-      }
-
+      // Mutasi masuk awal sebanyak quantity.
+      const initialDate = asset.purchaseDate ?? new Date().toISOString().slice(0, 10)
       try {
         await prisma.$queryRaw`
           INSERT INTO "inventory_stock_movements"
             ("itemId", "type", "quantity", "date", "code", "partyName", "note", "createdById", "createdByName")
           VALUES
-            (${itemId}, ${movement.type}, ${movement.quantity}, ${movement.date}::date,
-             ${movement.code}, ${movement.partyName}, ${movement.note}, ${guard.user.id}, ${guard.user.name})
+            (${itemId}, 'IN', ${asset.quantity}, ${initialDate}::date,
+             '', ${asset.pic}, 'Import aset', ${guard.user.id}, ${guard.user.name})
         `
         result.imported++
+        result.assets++
       } catch {
         result.failed++
-        if (result.errors.length < 5) result.errors.push(`Gagal menyimpan mutasi ${movement.itemName} tanggal ${movement.date}.`)
+        if (result.errors.length < 5) result.errors.push(`Gagal menyimpan stok awal ${asset.name}.`)
       }
     }
 
-    const message = `Import selesai. Berhasil: ${result.imported}, gagal: ${result.failed}, barang: ${result.items}.`
+    // --- Proses mutasi (ledger In/Out & saldo stok) ---
+    if (allMovements.length > 0) {
+      const itemNames = Array.from(new Set(allMovements.map((m) => m.itemName.trim()).filter(Boolean)))
+      for (const itemName of itemNames) {
+        const code = `AUTO-${itemName.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)}`
+        const existing = await prisma.$queryRaw<Array<{ id: number }>>`
+          SELECT "id" FROM "inventory_items" WHERE "name" = ${itemName} LIMIT 1
+        `
+        if (existing.length === 0) {
+          await prisma.$executeRawUnsafe(`
+            INSERT INTO "inventory_items" ("code", "name", "unit", "minStock", "notes")
+            VALUES ($1, $2, 'pcs', 0, '')
+            ON CONFLICT ("code") DO NOTHING
+          `, code, itemName)
+          result.items++
+        }
+      }
+
+      const items = await prisma.$queryRaw<Array<{ id: number; name: string }>>`
+        SELECT "id", "name" FROM "inventory_items"
+      `
+      const itemIdByName = new Map(items.map((item) => [item.name, item.id]))
+
+      for (const movement of allMovements) {
+        const itemId = itemIdByName.get(movement.itemName)
+        if (!itemId) {
+          result.failed++
+          if (result.errors.length < 5) result.errors.push(`Barang "${movement.itemName}" tidak ditemukan.`)
+          continue
+        }
+        if (movement.quantity <= 0 || movement.quantity > INVENTORY_MAX_QUANTITY) {
+          result.failed++
+          if (result.errors.length < 5) result.errors.push(`Jumlah tidak valid untuk ${movement.itemName}.`)
+          continue
+        }
+
+        try {
+          await prisma.$queryRaw`
+            INSERT INTO "inventory_stock_movements"
+              ("itemId", "type", "quantity", "date", "code", "partyName", "note", "createdById", "createdByName")
+            VALUES
+              (${itemId}, ${movement.type}, ${movement.quantity}, ${movement.date}::date,
+               ${movement.code}, ${movement.partyName}, ${movement.note}, ${guard.user.id}, ${guard.user.name})
+          `
+          result.imported++
+        } catch {
+          result.failed++
+          if (result.errors.length < 5) result.errors.push(`Gagal menyimpan mutasi ${movement.itemName} tanggal ${movement.date}.`)
+        }
+      }
+    }
+
+    const message = `Import selesai. Berhasil: ${result.imported}, gagal: ${result.failed}${allAssets.length > 0 ? `, aset: ${result.assets}` : ''}, barang: ${result.items}.`
     return NextResponse.json({ ...result, message })
   } catch (error) {
     return inventoryErrorResponse(error, 'File gagal diproses. Pastikan format Excel valid.')

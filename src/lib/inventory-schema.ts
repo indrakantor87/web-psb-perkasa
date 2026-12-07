@@ -35,6 +35,14 @@ async function ensureInventorySchema() {
     );
   `)
 
+  // Kolom atribut aset tetap (register aset GA).
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "pic" TEXT NOT NULL DEFAULT '';`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "location" TEXT NOT NULL DEFAULT '';`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "condition" TEXT NOT NULL DEFAULT '';`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "purchaseDate" DATE;`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "issueDate" DATE;`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "price" BIGINT;`)
+
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS "inventory_items_categoryId_idx" ON "inventory_items"("categoryId");
   `)

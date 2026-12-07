@@ -36,7 +36,12 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       UPDATE "inventory_items"
       SET "code" = ${payload.code}, "name" = ${payload.name}, "unit" = ${payload.unit},
           "categoryId" = ${payload.categoryId}, "minStock" = ${payload.minStock},
-          "notes" = ${payload.notes}, "updatedAt" = CURRENT_TIMESTAMP
+          "notes" = ${payload.notes}, "pic" = ${payload.pic},
+          "location" = ${payload.location}, "condition" = ${payload.condition},
+          "purchaseDate" = ${payload.purchaseDate ?? null},
+          "issueDate" = ${payload.issueDate ?? null},
+          "price" = ${payload.price ?? null},
+          "updatedAt" = CURRENT_TIMESTAMP
       WHERE "id" = ${itemId}
       RETURNING "id"
     `

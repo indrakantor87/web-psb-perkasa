@@ -15,9 +15,15 @@ type ItemRow = {
   minStock: number
   notes: string
   stock: number
+  pic: string
+  location: string
+  condition: string
+  purchaseDate: string | null
+  issueDate: string | null
+  price: number | null
 }
 
-const ITEM_NUMBER_KEYS = ['id', 'categoryId', 'minStock', 'stock'] as const
+const ITEM_NUMBER_KEYS = ['id', 'categoryId', 'minStock', 'stock', 'price'] as const
 
 export async function GET() {
   const guard = await guardInventory('read')
@@ -27,6 +33,8 @@ export async function GET() {
     const rows = await prisma.$queryRaw<ItemRow[]>`
       SELECT i."id", i."code", i."name", i."unit", i."categoryId",
         c."name" AS "categoryName", i."minStock", i."notes",
+        i."pic", i."location", i."condition", i."purchaseDate",
+        i."issueDate", i."price",
         COALESCE(SUM(
           CASE WHEN m."type" = 'IN' THEN m."quantity"
                WHEN m."type" = 'OUT' THEN -m."quantity"
@@ -62,8 +70,14 @@ export async function POST(request: Request) {
     }
 
     const created = await prisma.$queryRaw<Array<{ id: number }>>`
-      INSERT INTO "inventory_items" ("code", "name", "unit", "categoryId", "minStock", "notes")
-      VALUES (${payload.code}, ${payload.name}, ${payload.unit}, ${payload.categoryId}, ${payload.minStock}, ${payload.notes})
+      INSERT INTO "inventory_items"
+        ("code", "name", "unit", "categoryId", "minStock", "notes",
+         "pic", "location", "condition", "purchaseDate", "issueDate", "price")
+      VALUES
+        (${payload.code}, ${payload.name}, ${payload.unit}, ${payload.categoryId},
+         ${payload.minStock}, ${payload.notes}, ${payload.pic}, ${payload.location},
+         ${payload.condition}, ${payload.purchaseDate ?? null},
+         ${payload.issueDate ?? null}, ${payload.price ?? null})
       RETURNING "id"
     `
 
