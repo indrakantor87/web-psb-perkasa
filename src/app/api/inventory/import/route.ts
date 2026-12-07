@@ -119,7 +119,8 @@ export async function POST(request: Request) {
 
     // --- Proses mutasi (ledger In/Out & saldo stok) ---
     if (allMovements.length > 0) {
-      const itemNames = Array.from(new Set(allMovements.map((m) => m.itemName.trim()).filter(Boolean)))
+      const normalizeName = (n: string) => n.replace(/\s+/g, ' ').trim()
+      const itemNames = Array.from(new Set(allMovements.map((m) => normalizeName(m.itemName)).filter(Boolean)))
       for (const itemName of itemNames) {
         const code = `AUTO-${itemName.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)}`
         const existing = await prisma.$queryRaw<Array<{ id: number }>>`
@@ -141,10 +142,11 @@ export async function POST(request: Request) {
       const itemIdByName = new Map(items.map((item) => [item.name, item.id]))
 
       for (const movement of allMovements) {
-        const itemId = itemIdByName.get(movement.itemName)
+        const itemName = normalizeName(movement.itemName)
+        const itemId = itemIdByName.get(itemName)
         if (!itemId) {
           result.failed++
-          if (result.errors.length < 5) result.errors.push(`Barang "${movement.itemName}" tidak ditemukan.`)
+          if (result.errors.length < 5) result.errors.push(`Barang "${itemName}" tidak ditemukan.`)
           continue
         }
         if (movement.quantity <= 0 || movement.quantity > INVENTORY_MAX_QUANTITY) {
