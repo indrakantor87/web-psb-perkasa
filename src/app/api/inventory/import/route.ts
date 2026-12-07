@@ -91,19 +91,27 @@ export async function POST(request: Request) {
         result.items++
       }
 
-      // Mutasi masuk awal sebanyak quantity.
+      // Mutasi masuk awal sebanyak quantity (lewati jika sudah ada stok awal import).
       const initialDate = asset.purchaseDate ?? new Date().toISOString().slice(0, 10)
       try {
-        await prisma.$queryRaw`
-          INSERT INTO "inventory_stock_movements"
-            ("itemId", "type", "quantity", "date", "code", "partyName", "note", "createdById", "createdByName")
-          VALUES
-            (${itemId}, 'IN', ${asset.quantity}, ${initialDate}::date,
-             '', ${asset.pic}, 'Import aset', ${guard.user.id}, ${guard.user.name})
+        const existingInitial = await prisma.$queryRaw<Array<{ id: number }>>`
+          SELECT "id" FROM "inventory_stock_movements"
+          WHERE "itemId" = ${itemId} AND "note" = 'Import aset'
+          LIMIT 1
         `
+        if (existingInitial.length === 0) {
+          await prisma.$queryRaw`
+            INSERT INTO "inventory_stock_movements"
+              ("itemId", "type", "quantity", "date", "code", "partyName", "note", "createdById", "createdByName")
+            VALUES
+              (${itemId}, 'IN', ${asset.quantity}, ${initialDate}::date,
+               '', ${asset.pic}, 'Import aset', ${guard.user.id}, ${guard.user.name})
+          `
+        }
         result.imported++
         result.assets++
-      } catch {
+      } catch (err) {
+        console.error('[import] gagal stok awal aset:', asset.name, err instanceof Error ? err.message : err)
         result.failed++
         if (result.errors.length < 5) result.errors.push(`Gagal menyimpan stok awal ${asset.name}.`)
       }
@@ -154,7 +162,8 @@ export async function POST(request: Request) {
                ${movement.code}, ${movement.partyName}, ${movement.note}, ${guard.user.id}, ${guard.user.name})
           `
           result.imported++
-        } catch {
+        } catch (err) {
+          console.error('[import] gagal mutasi:', movement.itemName, movement.date, err instanceof Error ? err.message : err)
           result.failed++
           if (result.errors.length < 5) result.errors.push(`Gagal menyimpan mutasi ${movement.itemName} tanggal ${movement.date}.`)
         }

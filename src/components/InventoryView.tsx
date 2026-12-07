@@ -467,6 +467,10 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error((data as { error?: string }).error || 'Gagal mengimpor file.')
       flash((data as { message?: string }).message || 'Import selesai.')
+      const errs = (data as { errors?: string[] }).errors ?? []
+      if (errs.length > 0) {
+        setError('Beberapa data gagal diproses:\n' + errs.map((e, i) => `${i + 1}. ${e}`).join('\n'))
+      }
       await loadAll()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengimpor file Excel.')
