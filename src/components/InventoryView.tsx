@@ -132,6 +132,79 @@ const dangerButton =
 const today = jakartaDayKey(new Date())
 const formatNumber = (value: number) => new Intl.NumberFormat('id-ID').format(Number(value) || 0)
 
+/** Paginasi daftar generik untuk semua tabel/data inventory. */
+function usePagination<T>(list: T[]) {
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const paged = useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return list.slice(start, start + pageSize)
+  }, [list, safePage, pageSize])
+  return { paged, page: safePage, setPage, pageSize, setPageSize, totalPages, total: list.length }
+}
+
+/** Kontrol paginasi seragam: pilihan 25/50/100 + tombol navigasi. */
+function ListPagination({
+  total,
+  page,
+  totalPages,
+  pageSize,
+  setPage,
+  setPageSize,
+  label,
+}: {
+  total: number
+  page: number
+  totalPages: number
+  pageSize: number
+  setPage: React.Dispatch<React.SetStateAction<number>>
+  setPageSize: React.Dispatch<React.SetStateAction<number>>
+  label: string
+}) {
+  if (total === 0) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
+      <div className="flex items-center gap-2">
+        <span>Tampilkan</span>
+        <select
+          value={pageSize}
+          onChange={(event) => {
+            setPageSize(Number(event.target.value))
+            setPage(1)
+          }}
+          className={`${inputClass} w-auto py-1`}
+        >
+          {[25, 50, 100].map((size) => (
+            <option key={size} value={size}>{size} data</option>
+          ))}
+        </select>
+        <span>dari {formatNumber(total)} {label}</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setPage((p) => Math.max(1, p - 1))}
+          disabled={page <= 1}
+          className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
+        >
+          Sebelumnya
+        </button>
+        <span className="px-2 text-sm font-semibold text-ink">{page} / {totalPages}</span>
+        <button
+          type="button"
+          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          disabled={page >= totalPages}
+          className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
+        >
+          Berikutnya
+        </button>
+      </div>
+    </div>
+  )
+}
+
 type ItemFormState = {
   id: number | null
   code: string
@@ -168,8 +241,6 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [notice, setNotice] = useState('')
 
   const [search, setSearch] = useState('')
-  const [itemPage, setItemPage] = useState(1)
-  const [itemPageSize, setItemPageSize] = useState(25)
   const [itemForm, setItemForm] = useState<ItemFormState | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [reportItemId, setReportItemId] = useState('')
@@ -289,16 +360,11 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     )
   }, [items, search])
 
-  const itemTotalPages = Math.max(1, Math.ceil(filteredItems.length / itemPageSize))
-  const itemSafePage = Math.min(itemPage, itemTotalPages)
-  const pagedItems = useMemo(() => {
-    const start = (itemSafePage - 1) * itemPageSize
-    return filteredItems.slice(start, start + itemPageSize)
-  }, [filteredItems, itemSafePage, itemPageSize])
-
-  useEffect(() => {
-    setItemPage(1)
-  }, [search, itemPageSize])
+  // Paginasi untuk seluruh daftar data inventory.
+  const barangPagination = usePagination(filteredItems)
+  const kategoriPagination = usePagination(categories)
+  const mutasiPagination = usePagination(movements)
+  const permintaanPagination = usePagination(requests)
 
   const lowStockItems = useMemo(() => items.filter((item) => item.stock < item.minStock), [items])
 
@@ -625,7 +691,10 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <input
                       value={search}
-                      onChange={(event) => setSearch(event.target.value)}
+                      onChange={(event) => {
+                        setSearch(event.target.value)
+                        barangPagination.setPage(1)
+                      }}
                       placeholder="Cari nama / kode / kategori"
                       className={`${inputClass} pl-9`}
                     />
@@ -665,7 +734,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                           </td>
                         </tr>
                       ) : (
-                        pagedItems.map((item) => (
+                        barangPagination.paged.map((item) => (
                           <tr key={item.id} className="border-b border-line/70 last:border-0">
                             <td className="px-3 py-2 font-mono text-xs text-ink-muted">{item.code}</td>
                             <td className="px-3 py-2 font-semibold text-ink">
@@ -724,42 +793,15 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                 </div>
 
                 {filteredItems.length > 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
-                    <div className="flex items-center gap-2">
-                      <span>Tampilkan</span>
-                      <select
-                        value={itemPageSize}
-                        onChange={(event) => setItemPageSize(Number(event.target.value))}
-                        className={`${inputClass} w-auto py-1`}
-                      >
-                        {[25, 50, 100].map((size) => (
-                          <option key={size} value={size}>{size} data</option>
-                        ))}
-                      </select>
-                      <span>dari {formatNumber(filteredItems.length)} barang</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setItemPage((p) => Math.max(1, p - 1))}
-                        disabled={itemSafePage <= 1}
-                        className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
-                      >
-                        Sebelumnya
-                      </button>
-                      <span className="px-2 text-sm font-semibold text-ink">
-                        {itemSafePage} / {itemTotalPages}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setItemPage((p) => Math.min(itemTotalPages, p + 1))}
-                        disabled={itemSafePage >= itemTotalPages}
-                        className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40 hover:bg-surface-muted"
-                      >
-                        Berikutnya
-                      </button>
-                    </div>
-                  </div>
+                  <ListPagination
+                    total={barangPagination.total}
+                    page={barangPagination.page}
+                    totalPages={barangPagination.totalPages}
+                    pageSize={barangPagination.pageSize}
+                    setPage={barangPagination.setPage}
+                    setPageSize={barangPagination.setPageSize}
+                    label="barang"
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -784,7 +826,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   {categories.length === 0 ? (
                     <p className="col-span-full py-6 text-center text-sm text-ink-muted">Belum ada kategori.</p>
                   ) : (
-                    categories.map((category) => (
+                    kategoriPagination.paged.map((category) => (
                       <div key={category.id} className="flex items-center justify-between rounded-lg border border-line bg-surface-muted px-3 py-2">
                         <span className="flex items-center gap-2 text-sm font-semibold text-ink">
                           <Layers className="h-4 w-4 text-blue-500" /> {category.name}
@@ -794,6 +836,15 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     ))
                   )}
                 </div>
+                <ListPagination
+                  total={kategoriPagination.total}
+                  page={kategoriPagination.page}
+                  totalPages={kategoriPagination.totalPages}
+                  pageSize={kategoriPagination.pageSize}
+                  setPage={kategoriPagination.setPage}
+                  setPageSize={kategoriPagination.setPageSize}
+                  label="kategori"
+                />
               </div>
             ) : null}
 
@@ -907,7 +958,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                           </td>
                         </tr>
                       ) : (
-                        movements.map((movement) => (
+                        mutasiPagination.paged.map((movement) => (
                           <tr key={movement.id} className="border-b border-line/70 last:border-0">
                             <td className="px-3 py-2 text-ink-muted">{movement.date}</td>
                             <td className="px-3 py-2 font-semibold text-ink">
@@ -938,6 +989,15 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     </tbody>
                   </table>
                 </div>
+                <ListPagination
+                  total={mutasiPagination.total}
+                  page={mutasiPagination.page}
+                  totalPages={mutasiPagination.totalPages}
+                  pageSize={mutasiPagination.pageSize}
+                  setPage={mutasiPagination.setPage}
+                  setPageSize={mutasiPagination.setPageSize}
+                  label="mutasi"
+                />
               </div>
             ) : null}
 
@@ -1028,7 +1088,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                           </td>
                         </tr>
                       ) : (
-                        requests.map((request) => (
+                        permintaanPagination.paged.map((request) => (
                           <tr key={request.id} className="border-b border-line/70 last:border-0">
                             <td className="px-3 py-2 text-ink-muted">{request.createdAt}</td>
                             <td className="px-3 py-2 font-semibold text-ink">
@@ -1075,6 +1135,15 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     </tbody>
                   </table>
                 </div>
+                <ListPagination
+                  total={permintaanPagination.total}
+                  page={permintaanPagination.page}
+                  totalPages={permintaanPagination.totalPages}
+                  pageSize={permintaanPagination.pageSize}
+                  setPage={permintaanPagination.setPage}
+                  setPageSize={permintaanPagination.setPageSize}
+                  label="permintaan"
+                />
               </div>
             ) : null}
 
