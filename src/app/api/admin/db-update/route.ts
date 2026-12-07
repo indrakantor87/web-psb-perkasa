@@ -5,7 +5,7 @@ import { isDeveloperRole } from '@/lib/access'
 
 export const runtime = 'nodejs'
 
-export async function GET(request: Request) {
+export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (!isDeveloperRole(session.user.role)) {
@@ -20,8 +20,8 @@ export async function GET(request: Request) {
     )
   }
 
-  const { searchParams } = new URL(request.url)
-  const key = String(searchParams.get('key') ?? '').trim()
+  // Kunci dikirim via header (bukan query URL) agar tidak tersimpan di log.
+  const key = String(request.headers.get('x-db-update-key') ?? '').trim()
   if (!key || key !== requiredKey) {
     return NextResponse.json({ error: 'Invalid key' }, { status: 403 })
   }

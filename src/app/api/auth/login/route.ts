@@ -6,10 +6,17 @@ import { loginSchema } from '@/lib/validations'
 import { ensureUserDivisionColumn } from '@/lib/db-init'
 import { logSecurityEvent } from '@/lib/security-log'
 
+// Hash dummy untuk menyamakan waktu respons saat user tidak ditemukan,
+// agar tidak terjadi enumerasi user via timing attack.
+let dummyHashPromise: Promise<string> | null = null
+function getDummyHash() {
+  if (!dummyHashPromise) dummyHashPromise = bcrypt.hash('timing-equalizer', 10)
+  return dummyHashPromise
+}
+
 function getLocalDemoUser(username: string) {
   const normalized = String(username ?? '').trim().toLowerCase()
   const demoUsers = {
-    admin: { id: 0, name: 'Admin', username: 'admin', role: 'ADMIN', division: null },
     cs: { id: -1, name: 'Customer Service', username: 'cs', role: 'CS', division: 'CS_ADMIN' },
     noc: { id: -2, name: 'NOC User', username: 'noc', role: 'NOC', division: 'NOC_TROUBLESHOOTS' },
     marketing: { id: -3, name: 'Marketing User', username: 'marketing', role: 'MARKETING', division: 'PENJUALAN' },
@@ -86,7 +93,13 @@ export async function POST(request: Request) {
       where: { username: normalizedUsername },
     })
 
-    const isPasswordValid = user ? await bcrypt.compare(password, user.password) : false
+    let isPasswordValid = false
+    if (user) {
+      isPasswordValid = await bcrypt.compare(password, user.password)
+    } else {
+      // Tetap jalankan bcrypt agar waktu respons setara dengan kasus user ada.
+      await bcrypt.compare(password, await getDummyHash())
+    }
     if (!user || !isPasswordValid) {
       await logSecurityEvent({
         action: 'LOGIN_FAILED',

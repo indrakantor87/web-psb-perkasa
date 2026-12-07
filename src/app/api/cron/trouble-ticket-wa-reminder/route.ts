@@ -1,5 +1,6 @@
 'use server'
 
+import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { Prisma as PrismaSql } from '@prisma/client'
@@ -157,10 +158,24 @@ async function sendWa(toNumber: string, message: string) {
   }
 }
 
+function isAuthorized(request: Request, secret: string) {
+  const authorization = request.headers.get('authorization') ?? ''
+  if (!authorization.startsWith('Bearer ')) return false
+
+  const provided = Buffer.from(authorization.slice('Bearer '.length))
+  const expected = Buffer.from(secret)
+  if (provided.length !== expected.length) return false
+
+  return timingSafeEqual(provided, expected)
+}
+
 export async function POST(req: Request) {
-  const secret = process.env.TT_WA_CRON_SECRET
-  const auth = req.headers.get('authorization') || ''
-  if (secret && auth !== `Bearer ${secret}`) {
+  const secret = process.env.TT_WA_CRON_SECRET ?? ''
+  // Fail-closed: bila secret belum dikonfigurasi, tolak akses (jangan terbuka).
+  if (Buffer.byteLength(secret) < 32) {
+    return NextResponse.json({ error: 'Trouble ticket WA reminder cron is not configured' }, { status: 503 })
+  }
+  if (!isAuthorized(req, secret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

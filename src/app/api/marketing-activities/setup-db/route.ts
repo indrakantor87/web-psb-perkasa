@@ -1,8 +1,14 @@
 
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
+import { getSession } from '@/lib/auth'
+import { ensureDeveloperAccess } from '@/lib/access-server'
 
 export async function GET() {
+  const session = await getSession()
+  const denied = ensureDeveloperAccess(session)
+  if (denied) return denied
+
   try {
     await prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "MarketingActivity" (

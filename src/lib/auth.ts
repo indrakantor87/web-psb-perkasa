@@ -11,9 +11,10 @@ function getJwtKey() {
 
   const envSecret = String(process.env.JWT_SECRET_KEY ?? '').trim()
   if (!envSecret) {
+    // Fail-closed: produksi wajib menyetel JWT_SECRET_KEY. Tanpa ini sesi
+    // dapat dipalsukan karena secret berada di dalam source code.
     if (process.env.NODE_ENV === 'production') {
-      cachedKey = encoder.encode('p3rk4s4_W3b_PSB_JWT_S3cr3t_K3y_2026_Production_Safe')
-      return cachedKey
+      throw new Error('JWT_SECRET_KEY wajib diset di lingkungan produksi')
     }
     cachedKey = encoder.encode('rahasia-perkasa-networks-2026')
     return cachedKey

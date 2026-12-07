@@ -54,7 +54,8 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
   const token = String(body.token ?? '').trim()
   const platform = String(body.platform ?? 'unknown').trim() || 'unknown'
-  const userRole = String(body.userRole ?? session.user.role ?? '').trim() || null
+  // Role diambil dari sesi (bukan body) agar tidak bisa dipalsukan klien.
+  const userRole = String(session.user.role ?? '').trim() || null
 
   if (!token || token.length < 20) return NextResponse.json({ error: 'Invalid token' }, { status: 400 })
 

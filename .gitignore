@@ -49,6 +49,16 @@ next-env.d.ts
 /android/app/*.jks
 /android/app/*.keystore
 
+# konfigurasi Firebase client (berisi API key, jangan di-commit)
+/android/app/google-services.json
+
+# dump database & database lokal (mengandung data sensitif)
+/database_dump.sql
+/dev.db
+/prisma/dev.db
+*.db
+*.db-journal
+
 # artefak build Android di root workspace
 /*.apk
 /*.aab

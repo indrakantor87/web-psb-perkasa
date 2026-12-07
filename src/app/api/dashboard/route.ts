@@ -2,8 +2,14 @@ import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { jakartaMonthRange, jakartaNow } from '@/lib/jakarta-time'
+import { getSession } from '@/lib/auth'
+import { ensureMenuAccess } from '@/lib/access-server'
 
 export async function GET(request: Request) {
+  const session = await getSession()
+  const denied = ensureMenuAccess(session, 'dashboard')
+  if (denied) return denied
+
   const { searchParams } = new URL(request.url)
   const month = searchParams.get('month')
   const year = searchParams.get('year')
@@ -79,8 +85,8 @@ export async function GET(request: Request) {
       }
     }, {
       headers: {
-        // Allow CDN/public caching for short period; dashboard tak berisi data sensitif per user
-        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300'
+        // Data dashboard bersifat internal; jangan di-cache publik/CDN.
+        'Cache-Control': 'private, no-store'
       }
     })
 

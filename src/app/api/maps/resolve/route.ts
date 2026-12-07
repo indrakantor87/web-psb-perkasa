@@ -1,6 +1,15 @@
 import { NextResponse } from 'next/server'
+import { getSession } from '@/lib/auth'
 
 export const runtime = 'nodejs'
+
+// Allowlist domain Google Maps untuk mencegah SSRF ke jaringan internal.
+const ALLOWED_MAPS_SUFFIXES = ['google.com', 'google.co.id', 'goo.gl']
+
+function isAllowedMapsHost(hostname: string) {
+  const host = String(hostname ?? '').toLowerCase()
+  return ALLOWED_MAPS_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
+}
 
 function parseLatLngFromString(input: string) {
   const s = String(input ?? '').trim()
@@ -30,6 +39,9 @@ function parseLatLngFromString(input: string) {
 }
 
 export async function POST(req: Request) {
+  const session = await getSession()
+  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const body = (await req.json().catch(() => ({}))) as { url?: unknown }
   const urlStr = String(body.url ?? '').trim()
   if (!urlStr) return NextResponse.json({ error: 'URL kosong' }, { status: 400 })
@@ -41,14 +53,35 @@ export async function POST(req: Request) {
     let targetUrl = urlStr
     if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`
 
-    const resp = await fetch(targetUrl, {
+    let parsedUrl: URL
+    try {
+      parsedUrl = new URL(targetUrl)
+    } catch {
+      return NextResponse.json({ error: 'URL tidak valid' }, { status: 400 })
+    }
+    // Hanya izinkan skema http/https dan host Google Maps.
+    if (!/^https?:$/.test(parsedUrl.protocol) || !isAllowedMapsHost(parsedUrl.hostname)) {
+      return NextResponse.json({ error: 'Domain tidak diizinkan' }, { status: 400 })
+    }
+
+    const resp = await fetch(parsedUrl.toString(), {
       redirect: 'follow',
       headers: {
         'user-agent': 'Mozilla/5.0',
         accept: 'text/html,application/xhtml+xml',
       },
     })
-    const resolvedUrl = resp.url || targetUrl
+    const resolvedUrl = resp.url || parsedUrl.toString()
+
+    // Validasi ulang host hasil redirect agar tidak bisa diarahkan ke host internal.
+    try {
+      if (!isAllowedMapsHost(new URL(resolvedUrl).hostname)) {
+        return NextResponse.json({ error: 'Domain tidak diizinkan' }, { status: 400 })
+      }
+    } catch {
+      return NextResponse.json({ error: 'URL tidak valid' }, { status: 400 })
+    }
+
     const parsed = parseLatLngFromString(resolvedUrl)
     if (parsed) return NextResponse.json({ ...parsed, resolvedUrl })
 
