@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import * as XLSX from 'xlsx'
 import { prisma } from '@/lib/prisma'
 import { guardInventory, inventoryErrorResponse } from '@/lib/inventory-api'
@@ -50,6 +50,7 @@ export async function POST(request: Request) {
     }
 
     const result = { imported: 0, failed: 0, items: 0, assets: 0, errors: [] as string[] }
+    const MAX_ERROR_DETAIL = 20
 
     // --- Proses aset (register aset tetap) ---
     for (const asset of allAssets) {
@@ -113,45 +114,46 @@ export async function POST(request: Request) {
       } catch (err) {
         console.error('[import] gagal stok awal aset:', asset.name, err instanceof Error ? err.message : err)
         result.failed++
-        if (result.errors.length < 5) result.errors.push(`Gagal menyimpan stok awal ${asset.name}.`)
+        if (result.errors.length < MAX_ERROR_DETAIL) result.errors.push(`Gagal menyimpan stok awal ${asset.name}.`)
       }
     }
 
     // --- Proses mutasi (ledger In/Out & saldo stok) ---
     if (allMovements.length > 0) {
-      const normalizeName = (n: string) => n.replace(/\s+/g, ' ').trim()
-      const itemNames = Array.from(new Set(allMovements.map((m) => normalizeName(m.itemName)).filter(Boolean)))
+      // Kunci pencocokan nama: spasi rapat + huruf kecil, agar "Adaptor \n1.5A"
+      // dan "adaptor 1.5a" dianggap barang yang sama.
+      const matchKey = (n: string) => n.replace(/\s+/g, ' ').trim().toLowerCase()
+      const tidyName = (n: string) => n.replace(/\s+/g, ' ').trim()
+
+      const itemNames = Array.from(new Set(allMovements.map((m) => tidyName(m.itemName)).filter(Boolean)))
       for (const itemName of itemNames) {
         const code = `AUTO-${itemName.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)}`
-        const existing = await prisma.$queryRaw<Array<{ id: number }>>`
-          SELECT "id" FROM "inventory_items" WHERE "name" = ${itemName} LIMIT 1
-        `
-        if (existing.length === 0) {
-          await prisma.$executeRawUnsafe(`
-            INSERT INTO "inventory_items" ("code", "name", "unit", "minStock", "notes")
-            VALUES ($1, $2, 'pcs', 0, '')
-            ON CONFLICT ("code") DO NOTHING
-          `, code, itemName)
-          result.items++
-        }
+        // Upsert: bila kode sudah ada (mis. dari impor lama dengan nama ber-spasi ganda),
+        // sekaligus rapikan namanya agar pencocokan berikutnya berhasil.
+        await prisma.$executeRawUnsafe(`
+          INSERT INTO "inventory_items" ("code", "name", "unit", "minStock", "notes")
+          VALUES ($1, $2, 'pcs', 0, '')
+          ON CONFLICT ("code") DO UPDATE SET "name" = EXCLUDED."name"
+        `, code, itemName)
       }
 
       const items = await prisma.$queryRaw<Array<{ id: number; name: string }>>`
         SELECT "id", "name" FROM "inventory_items"
       `
-      const itemIdByName = new Map(items.map((item) => [item.name, item.id]))
+      const itemIdByName = new Map<string, number>()
+      for (const item of items) itemIdByName.set(matchKey(item.name), item.id)
 
       for (const movement of allMovements) {
-        const itemName = normalizeName(movement.itemName)
-        const itemId = itemIdByName.get(itemName)
+        const itemName = tidyName(movement.itemName)
+        const itemId = itemIdByName.get(matchKey(itemName))
         if (!itemId) {
           result.failed++
-          if (result.errors.length < 5) result.errors.push(`Barang "${itemName}" tidak ditemukan.`)
+          if (result.errors.length < MAX_ERROR_DETAIL) result.errors.push(`Barang "${itemName}" tidak ditemukan.`)
           continue
         }
         if (movement.quantity <= 0 || movement.quantity > INVENTORY_MAX_QUANTITY) {
           result.failed++
-          if (result.errors.length < 5) result.errors.push(`Jumlah tidak valid untuk ${movement.itemName}.`)
+          if (result.errors.length < MAX_ERROR_DETAIL) result.errors.push(`Jumlah tidak valid untuk ${itemName}.`)
           continue
         }
 
@@ -165,9 +167,10 @@ export async function POST(request: Request) {
           `
           result.imported++
         } catch (err) {
-          console.error('[import] gagal mutasi:', movement.itemName, movement.date, err instanceof Error ? err.message : err)
+          const detail = err instanceof Error ? err.message : String(err)
+          console.error('[import] gagal mutasi:', movement.itemName, movement.date, detail)
           result.failed++
-          if (result.errors.length < 5) result.errors.push(`Gagal menyimpan mutasi ${movement.itemName} tanggal ${movement.date}.`)
+          if (result.errors.length < MAX_ERROR_DETAIL) result.errors.push(`Gagal menyimpan mutasi ${itemName} tanggal ${movement.date}: ${detail}`)
         }
       }
     }
