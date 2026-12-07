@@ -236,6 +236,12 @@ function emptyItemForm(): ItemFormState {
   }
 }
 
+type DamagedFormState = { id: number | null; type: string; name: string; reason: string }
+
+function emptyDamagedForm(): DamagedFormState {
+  return { id: null, type: '', name: '', reason: '' }
+}
+
 export function InventoryView({ currentUserName = '' }: { currentUserName?: string }) {
   const [tab, setTab] = useState<TabKey>('barang')
   const [summary, setSummary] = useState<InventorySummary | null>(null)
@@ -252,6 +258,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [search, setSearch] = useState('')
   const [damagedSearch, setDamagedSearch] = useState('')
   const [itemForm, setItemForm] = useState<ItemFormState | null>(null)
+  const [damagedForm, setDamagedForm] = useState<DamagedFormState | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [reportItemId, setReportItemId] = useState('')
   const [importing, setImporting] = useState(false)
@@ -469,6 +476,43 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
       await loadAll()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menghapus barang.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDamagedSubmit = async () => {
+    if (!damagedForm) return
+    setSaving(true)
+    setError('')
+    try {
+      const payload = { type: damagedForm.type, name: damagedForm.name, reason: damagedForm.reason }
+      if (damagedForm.id) {
+        await submitJson(`/api/inventory/damaged?id=${damagedForm.id}`, 'PATCH', payload)
+        flash('Barang rusak berhasil diperbarui.')
+      } else {
+        await submitJson('/api/inventory/damaged', 'POST', payload)
+        flash('Barang rusak berhasil ditambahkan.')
+      }
+      setDamagedForm(null)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan barang rusak.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDeleteDamaged = async (item: DamagedItem) => {
+    if (!window.confirm(`Hapus "${item.name}" dari daftar barang rusak?`)) return
+    setSaving(true)
+    setError('')
+    try {
+      await submitJson(`/api/inventory/damaged?id=${item.id}`, 'DELETE', {})
+      flash('Barang rusak berhasil dihapus.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus barang rusak.')
     } finally {
       setSaving(false)
     }
@@ -1190,21 +1234,25 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   <span className="rounded-lg bg-surface-muted px-3 py-2 text-sm font-semibold text-ink">
                     Total {formatNumber(filteredDamaged.length)} unit rusak
                   </span>
+                  <button type="button" className={primaryButton} onClick={() => setDamagedForm(emptyDamagedForm())}>
+                    <Plus className="h-4 w-4" /> Barang Rusak
+                  </button>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-sm">
+                  <table className="w-full min-w-[640px] text-sm">
                     <thead>
                       <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
                         <th className="px-3 py-2 font-semibold">Tipe</th>
                         <th className="px-3 py-2 font-semibold">Nama Barang</th>
                         <th className="px-3 py-2 font-semibold">Keterangan</th>
+                        <th className="px-3 py-2 text-right font-semibold">Aksi</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredDamaged.length === 0 ? (
                         <tr>
-                          <td colSpan={3} className="px-3 py-6 text-center text-ink-muted">
-                            Belum ada data barang rusak. Impor file laporan barang rusak lewat tombol Import Excel di tab Master Barang.
+                          <td colSpan={4} className="px-3 py-6 text-center text-ink-muted">
+                            Belum ada data barang rusak. Tambahkan lewat tombol di atas atau impor file laporan barang rusak.
                           </td>
                         </tr>
                       ) : (
@@ -1213,6 +1261,20 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                             <td className="px-3 py-2 font-semibold text-ink">{item.type || '-'}</td>
                             <td className="px-3 py-2 text-ink">{item.name}</td>
                             <td className="px-3 py-2 text-ink-muted">{item.reason || '-'}</td>
+                            <td className="px-3 py-2">
+                              <div className="flex justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  className={ghostButton}
+                                  onClick={() => setDamagedForm({ id: item.id, type: item.type, name: item.name, reason: item.reason })}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" /> Edit
+                                </button>
+                                <button type="button" className={dangerButton} onClick={() => handleDeleteDamaged(item)} disabled={saving}>
+                                  <Trash2 className="h-3.5 w-3.5" /> Hapus
+                                </button>
+                              </div>
+                            </td>
                           </tr>
                         ))
                       )}
@@ -1761,6 +1823,56 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                 Batal
               </button>
               <button type="button" className={primaryButton} onClick={handleItemSubmit} disabled={saving}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Simpan
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {damagedForm ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="mt-10 w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-ink">{damagedForm.id ? 'Edit Barang Rusak' : 'Barang Rusak Baru'}</h2>
+              <button type="button" onClick={() => setDamagedForm(null)} className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid gap-3">
+              <div>
+                <label className={labelClass}>Tipe</label>
+                <input
+                  value={damagedForm.type}
+                  onChange={(event) => setDamagedForm({ ...damagedForm, type: event.target.value })}
+                  placeholder="Contoh: F670L"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Nama Barang *</label>
+                <input
+                  value={damagedForm.name}
+                  onChange={(event) => setDamagedForm({ ...damagedForm, name: event.target.value })}
+                  placeholder="Contoh: ONU F670L"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Keterangan</label>
+                <input
+                  value={damagedForm.reason}
+                  onChange={(event) => setDamagedForm({ ...damagedForm, reason: event.target.value })}
+                  placeholder="Contoh: Mati / Disconnect"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className={ghostButton} onClick={() => setDamagedForm(null)} disabled={saving}>
+                Batal
+              </button>
+              <button type="button" className={primaryButton} onClick={handleDamagedSubmit} disabled={saving}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Simpan
               </button>
             </div>
