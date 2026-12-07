@@ -109,13 +109,21 @@ type InventoryAsset = {
   popName: string | null
 }
 
-type TabKey = 'barang' | 'kategori' | 'mutasi' | 'permintaan' | 'laporan' | 'asset'
+type DamagedItem = {
+  id: number
+  type: string
+  name: string
+  reason: string
+}
+
+type TabKey = 'barang' | 'kategori' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
 
 const TAB_LABELS: Record<TabKey, string> = {
   barang: 'Master Barang',
   kategori: 'Kategori',
   mutasi: 'Stok Masuk/Keluar',
   permintaan: 'Permintaan Barang',
+  rusak: 'Barang Rusak',
   laporan: 'Laporan & Rekap',
   asset: 'Asset Jaringan',
 }
@@ -235,12 +243,14 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [items, setItems] = useState<InventoryItem[]>([])
   const [movements, setMovements] = useState<InventoryMovement[]>([])
   const [requests, setRequests] = useState<InventoryRequest[]>([])
+  const [damaged, setDamaged] = useState<DamagedItem[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
   const [search, setSearch] = useState('')
+  const [damagedSearch, setDamagedSearch] = useState('')
   const [itemForm, setItemForm] = useState<ItemFormState | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [reportItemId, setReportItemId] = useState('')
@@ -292,20 +302,22 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     setLoading(true)
     setError('')
     try {
-      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, assetsRes] = await Promise.all([
+      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, damagedRes, assetsRes] = await Promise.all([
         fetch('/api/inventory/summary', { cache: 'no-store' }),
         fetch('/api/inventory/categories', { cache: 'no-store' }),
         fetch('/api/inventory/items', { cache: 'no-store' }),
         fetch('/api/inventory/movements', { cache: 'no-store' }),
         fetch('/api/inventory/requests', { cache: 'no-store' }),
+        fetch('/api/inventory/damaged', { cache: 'no-store' }),
         fetch(`/api/inventory/assets?type=${assetType}&pop=${assetPop}&page=${assetPage}&pageSize=${assetPageSize}`, { cache: 'no-store' }),
       ])
-      const [summaryData, categoriesData, itemsData, movementsData, requestsData, assetsData] = await Promise.all([
+      const [summaryData, categoriesData, itemsData, movementsData, requestsData, damagedData, assetsData] = await Promise.all([
         summaryRes.json(),
         categoriesRes.json(),
         itemsRes.json(),
         movementsRes.json(),
         requestsRes.json(),
+        damagedRes.json(),
         assetsRes.json(),
       ])
       if (!summaryRes.ok) throw new Error(summaryData.error || 'Gagal memuat ringkasan inventory.')
@@ -319,6 +331,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
       setItems(Array.isArray(itemsData) ? itemsData : [])
       setMovements(Array.isArray(movementsData) ? movementsData : [])
       setRequests(Array.isArray(requestsData) ? requestsData : [])
+      setDamaged(Array.isArray(damagedData) ? damagedData : [])
       setAssets(Array.isArray(assetsData.assets) ? assetsData.assets : [])
       setAssetPops(Array.isArray(assetsData.pops) ? assetsData.pops : [])
       setAssetTotals({
@@ -360,11 +373,23 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     )
   }, [items, search])
 
+  const filteredDamaged = useMemo(() => {
+    const keyword = damagedSearch.trim().toLowerCase()
+    if (!keyword) return damaged
+    return damaged.filter(
+      (item) =>
+        item.name.toLowerCase().includes(keyword) ||
+        item.type.toLowerCase().includes(keyword) ||
+        item.reason.toLowerCase().includes(keyword)
+    )
+  }, [damaged, damagedSearch])
+
   // Paginasi untuk seluruh daftar data inventory.
   const barangPagination = usePagination(filteredItems)
   const kategoriPagination = usePagination(categories)
   const mutasiPagination = usePagination(movements)
   const permintaanPagination = usePagination(requests)
+  const damagedPagination = usePagination(filteredDamaged)
 
   const lowStockItems = useMemo(() => items.filter((item) => item.stock < item.minStock), [items])
 
@@ -1143,6 +1168,65 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   setPage={permintaanPagination.setPage}
                   setPageSize={permintaanPagination.setPageSize}
                   label="permintaan"
+                />
+              </div>
+            ) : null}
+
+            {tab === 'rusak' ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                    <input
+                      value={damagedSearch}
+                      onChange={(event) => {
+                        setDamagedSearch(event.target.value)
+                        damagedPagination.setPage(1)
+                      }}
+                      placeholder="Cari tipe / nama / keterangan"
+                      className={`${inputClass} pl-9`}
+                    />
+                  </div>
+                  <span className="rounded-lg bg-surface-muted px-3 py-2 text-sm font-semibold text-ink">
+                    Total {formatNumber(filteredDamaged.length)} unit rusak
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">Tipe</th>
+                        <th className="px-3 py-2 font-semibold">Nama Barang</th>
+                        <th className="px-3 py-2 font-semibold">Keterangan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredDamaged.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="px-3 py-6 text-center text-ink-muted">
+                            Belum ada data barang rusak. Impor file laporan barang rusak lewat tombol Import Excel di tab Master Barang.
+                          </td>
+                        </tr>
+                      ) : (
+                        damagedPagination.paged.map((item) => (
+                          <tr key={item.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2 font-semibold text-ink">{item.type || '-'}</td>
+                            <td className="px-3 py-2 text-ink">{item.name}</td>
+                            <td className="px-3 py-2 text-ink-muted">{item.reason || '-'}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <ListPagination
+                  total={damagedPagination.total}
+                  page={damagedPagination.page}
+                  totalPages={damagedPagination.totalPages}
+                  pageSize={damagedPagination.pageSize}
+                  setPage={damagedPagination.setPage}
+                  setPageSize={damagedPagination.setPageSize}
+                  label="unit rusak"
                 />
               </div>
             ) : null}

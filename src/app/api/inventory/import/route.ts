@@ -2,7 +2,7 @@
 import * as XLSX from 'xlsx'
 import { prisma } from '@/lib/prisma'
 import { guardInventory, inventoryErrorResponse } from '@/lib/inventory-api'
-import { parseInventoryImportSheet, type InventoryImportMovement, type InventoryImportAsset } from '@/lib/inventory-import'
+import { parseInventoryImportSheet, type InventoryImportMovement, type InventoryImportAsset, type InventoryImportDamaged } from '@/lib/inventory-import'
 import { INVENTORY_MAX_QUANTITY } from '@/lib/inventory'
 
 export const runtime = 'nodejs'
@@ -31,25 +31,27 @@ export async function POST(request: Request) {
 
     const allMovements: InventoryImportMovement[] = []
     const allAssets: InventoryImportAsset[] = []
+    const allDamaged: InventoryImportDamaged[] = []
     for (const sheetName of workbook.SheetNames) {
       const sheet = workbook.Sheets[sheetName]
       if (!sheet) continue
       const parsed = parseInventoryImportSheet(sheet, XLSX.utils, sheetName)
       allMovements.push(...parsed.movements)
       allAssets.push(...parsed.assets)
+      allDamaged.push(...parsed.damaged)
     }
 
-    if (allMovements.length === 0 && allAssets.length === 0) {
+    if (allMovements.length === 0 && allAssets.length === 0 && allDamaged.length === 0) {
       return NextResponse.json(
-        { error: 'Tidak ada data yang dikenali. Pastikan file memiliki format mutasi (In/Out), saldo stok harian, atau register aset.' },
+        { error: 'Tidak ada data yang dikenali. Pastikan file memiliki format mutasi (In/Out), saldo stok harian, register aset, atau daftar barang rusak.' },
         { status: 400 }
       )
     }
-    if (allMovements.length + allAssets.length > MAX_IMPORT_ROWS) {
+    if (allMovements.length + allAssets.length + allDamaged.length > MAX_IMPORT_ROWS) {
       return NextResponse.json({ error: `File melebihi batas ${MAX_IMPORT_ROWS.toLocaleString('id-ID')} baris data.` }, { status: 413 })
     }
 
-    const result = { imported: 0, failed: 0, items: 0, assets: 0, errors: [] as string[] }
+    const result = { imported: 0, failed: 0, items: 0, assets: 0, damaged: 0, errors: [] as string[] }
     const MAX_ERROR_DETAIL = 20
 
     // --- Proses aset (register aset tetap) ---
@@ -175,7 +177,37 @@ export async function POST(request: Request) {
       }
     }
 
-    const message = `Import selesai. Berhasil: ${result.imported}, gagal: ${result.failed}${allAssets.length > 0 ? `, aset: ${result.assets}` : ''}, barang: ${result.items}.`
+    // --- Proses daftar barang rusak (snapshot penuh → ganti data sebelumnya) ---
+    if (allDamaged.length > 0) {
+      try {
+        await prisma.$executeRawUnsafe(`DELETE FROM "inventory_damaged_items"`)
+        const CHUNK = 300
+        for (let i = 0; i < allDamaged.length; i += CHUNK) {
+          const chunk = allDamaged.slice(i, i + CHUNK)
+          const params: string[] = []
+          const placeholders = chunk
+            .map((row, idx) => {
+              params.push(row.type, row.name, row.reason)
+              const base = idx * 3
+              return `($${base + 1}, $${base + 2}, $${base + 3})`
+            })
+            .join(', ')
+          await prisma.$executeRawUnsafe(
+            `INSERT INTO "inventory_damaged_items" ("type", "name", "reason") VALUES ${placeholders}`,
+            ...params
+          )
+        }
+        result.damaged = allDamaged.length
+        result.imported += allDamaged.length
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err)
+        console.error('[import] gagal menyimpan daftar barang rusak:', detail)
+        result.failed += allDamaged.length
+        if (result.errors.length < MAX_ERROR_DETAIL) result.errors.push(`Gagal menyimpan daftar barang rusak: ${detail}`)
+      }
+    }
+
+    const message = `Import selesai. Berhasil: ${result.imported}, gagal: ${result.failed}${allAssets.length > 0 ? `, aset: ${result.assets}` : ''}${allDamaged.length > 0 ? `, barang rusak: ${result.damaged}` : ''}, barang: ${result.items}.`
     return NextResponse.json({ ...result, message })
   } catch (error) {
     return inventoryErrorResponse(error, 'File gagal diproses. Pastikan format Excel valid.')

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as XLSX from 'xlsx'
 import {
   computeInventoryStock,
   isEmptyOrValidInventoryDate,
@@ -8,6 +9,7 @@ import {
   parseInventoryMovementInput,
   parseInventoryRequestInput,
 } from '@/lib/inventory'
+import { parseInventoryImportSheet } from '@/lib/inventory-import'
 
 test('kategori inventory menerima nama yang valid dan menolak yang kosong', () => {
   assert.deepEqual(parseInventoryCategoryInput({ name: '  Perangkat Jaringan ' }), {
@@ -115,4 +117,35 @@ test('tanggal kalender inventory menolak format tidak valid', () => {
   assert.equal(isEmptyOrValidInventoryDate('2026-02-28'), true)
   assert.equal(isEmptyOrValidInventoryDate('2026-02-30'), false)
   assert.equal(isEmptyOrValidInventoryDate(''), false)
+})
+
+test('parser mengenali format daftar barang rusak', () => {
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ['F670L'],
+    ['No', 'Nama Modem', 'Keterangan'],
+    [1, 'F670L', 'Disconnect'],
+    [2, ' ONU F670L ', 'Mati'],
+    [3, 'F670L', ''],
+    ['TOTAL', '', ''],
+  ])
+  const parsed = parseInventoryImportSheet(sheet, XLSX.utils, 'F670L')
+  assert.deepEqual(parsed.damaged, [
+    { type: 'F670L', name: 'F670L', reason: 'Disconnect' },
+    { type: 'F670L', name: 'ONU F670L', reason: 'Mati' },
+    { type: 'F670L', name: 'F670L', reason: '' },
+  ])
+  assert.equal(parsed.movements.length, 0)
+  assert.equal(parsed.assets.length, 0)
+})
+
+test('sheet ringkasan barang rusak dilewati agar tidak dobel', () => {
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ['DATA SEMENTARA MODEM RUSAK'],
+    [],
+    ['No', 'Type Modem', 'Total', 'Keterangan'],
+    [1, 'F670L', 1, 'Disconnect'],
+    ['TOTAL MODEM RUSAK', '', '', 966],
+  ])
+  const parsed = parseInventoryImportSheet(sheet, XLSX.utils, 'TOTAL MODEM RUSAKN')
+  assert.equal(parsed.damaged.length, 0)
 })

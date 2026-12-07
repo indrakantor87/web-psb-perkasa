@@ -103,6 +103,22 @@ async function ensureInventorySchema() {
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS "inventory_requests_status_idx" ON "inventory_requests"("status");
   `)
+
+  // Daftar barang rusak (mis. LAPORAN MODEM RUSAK). Terpisah dari stok karena
+  // hanya mencatat unit rusak beserta alasannya, tanpa memengaruhi saldo stok.
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_damaged_items" (
+      "id" SERIAL PRIMARY KEY,
+      "type" TEXT NOT NULL DEFAULT '',
+      "name" TEXT NOT NULL,
+      "reason" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_damaged_items_type_idx" ON "inventory_damaged_items"("type");
+  `)
 }
 
 export async function ensureInventorySchemaOnce() {

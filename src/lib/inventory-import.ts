@@ -1,7 +1,7 @@
 /**
  * Parser import Excel untuk modul Inventory.
  *
- * Mendukung tiga format (auto-detect per sheet):
+ * Mendukung empat format (auto-detect per sheet):
  *   1. Mutasi stok (ledger In/Out)   — contoh: LAPORAN MODEM DAN ADAPTOR
  *      Header: No | Hari/Tanggal | Kode | Nama | In | Out | Keterangan
  *      Bisa ada beberapa tabel berdampingan dalam satu sheet.
@@ -14,6 +14,10 @@
  *      Header: No | Nama Barang | Kode Barang | Unit | Tanggal Pembelian |
  *              Tanggal Pengeluaran | PIC | Lokasi | Ket | Harga
  *      Menghasilkan barang (dengan atribut aset) + mutasi masuk awal.
+ *
+ *   4. Daftar barang rusak              — contoh: LAPORAN MODEM RUSAK
+ *      Header: No | Nama Modem | Keterangan
+ *      Menghasilkan daftar unit rusak (nama + alasan), tanpa memengaruhi stok.
  */
 
 import type { XLSX$Utils, WorkSheet } from 'xlsx'
@@ -41,9 +45,16 @@ export type InventoryImportAsset = {
   price: number | null
 }
 
+export type InventoryImportDamaged = {
+  type: string
+  name: string
+  reason: string
+}
+
 export type ParsedImport = {
   movements: InventoryImportMovement[]
   assets: InventoryImportAsset[]
+  damaged: InventoryImportDamaged[]
 }
 
 type InventoryMovementField = 'date' | 'code' | 'partyName' | 'in' | 'out' | 'note'
@@ -331,13 +342,18 @@ export function parseInventoryImportSheet(
   utils: XLSX$Utils,
   sheetName: string
 ): ParsedImport {
+  const empty: ParsedImport = { movements: [], assets: [], damaged: [] }
   const rows = utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
     defval: null,
     raw: true,
     blankrows: true,
   })
-  if (!rows.length) return { movements: [], assets: [] }
+  if (!rows.length) return empty
+
+  // Cek format daftar barang rusak lebih dulu (header khas "Nama Modem").
+  const damaged = parseDamagedSheet(sheet, utils, rows, sheetName)
+  if (damaged.damaged.length > 0) return damaged
 
   // Cek format aset lebih dulu (header khas PIC/Lokasi/Harga).
   const asset = parseAssetSheet(sheet, utils, rows)
@@ -349,7 +365,7 @@ export function parseInventoryImportSheet(
 
   // Fallback ke format mutasi (ledger In/Out).
   const headers = findAllMovementHeaders(sheet, utils, rows)
-  if (headers.length === 0) return { movements: [], assets: [] }
+  if (headers.length === 0) return empty
 
   const movements: InventoryImportMovement[] = []
   for (let i = 0; i < headers.length; i++) {
@@ -358,7 +374,7 @@ export function parseInventoryImportSheet(
   }
 
   // Filter mutasi tanpa nama item (baris kosong di tabel tanpa label).
-  return { movements: movements.filter((m) => m.itemName.trim() !== ''), assets: [] }
+  return { movements: movements.filter((m) => m.itemName.trim() !== ''), assets: [], damaged: [] }
 }
 
 // ===========================================================================
@@ -386,7 +402,7 @@ function parseStockBalanceSheet(
       break
     }
   }
-  if (headerRow < 0) return { movements: [], assets: [] }
+  if (headerRow < 0) return { movements: [], assets: [], damaged: [] }
 
   // Kolom tanggal = semua kolom setelah unitCol yang bisa diparse sebagai tanggal.
   const dateColumns: Array<{ col: number; date: string }> = []
@@ -395,7 +411,7 @@ function parseStockBalanceSheet(
     const date = parseImportDate(val)
     if (date) dateColumns.push({ col: c, date })
   }
-  if (dateColumns.length < 2) return { movements: [], assets: [] }
+  if (dateColumns.length < 2) return { movements: [], assets: [], damaged: [] }
 
   const movements: InventoryImportMovement[] = []
   for (let r = headerRow + 2; r < rows.length; r++) {
@@ -423,7 +439,7 @@ function parseStockBalanceSheet(
     }
   }
 
-  return { movements, assets: [] }
+  return { movements, assets: [], damaged: [] }
 }
 
 // ===========================================================================
@@ -456,7 +472,7 @@ function parseAssetSheet(
       break
     }
   }
-  if (headerRow < 0) return { movements: [], assets: [] }
+  if (headerRow < 0) return { movements: [], assets: [], damaged: [] }
 
   const assets: InventoryImportAsset[] = []
   for (let r = headerRow + 1; r < rows.length; r++) {
@@ -489,5 +505,59 @@ function parseAssetSheet(
     })
   }
 
-  return { movements: [], assets }
+  return { movements: [], assets, damaged: [] }
+}
+
+// ===========================================================================
+// 4. FORMAT DAFTAR BARANG RUSAK (mis. Laporan Modem Rusak)
+// ===========================================================================
+
+/**
+ * Parse sheet daftar barang rusak.
+ * Header: No | Nama Modem | Keterangan  → menghasilkan daftar unit rusak.
+ * Sheet ringkasan (header "Type Modem" + "Total") dilewati agar tidak dobel.
+ */
+function parseDamagedSheet(
+  sheet: WorkSheet,
+  utils: XLSX$Utils,
+  rows: unknown[][],
+  sheetName: string
+): ParsedImport {
+  const columnCount = Math.max(0, ...rows.slice(0, 15).map((row) => row.length))
+  let headerRow = -1
+  let nameCol = -1
+  let summaryCol = -1
+  for (let r = 0; r < Math.min(rows.length, 15); r++) {
+    for (let c = 0; c < columnCount; c++) {
+      const label = normalizeHeader(cellValue(sheet, utils, r, c))
+      if (label === 'NAMA MODEM') nameCol = c
+      else if (label === 'TYPE MODEM' || label === 'TIPE MODEM' || label === 'TOTAL MODEM') summaryCol = c
+    }
+    if (nameCol >= 0 || summaryCol >= 0) {
+      headerRow = r
+      break
+    }
+  }
+  // Hanya proses sheet detail (punya "Nama Modem"); lewati sheet ringkasan.
+  if (headerRow < 0 || nameCol < 0) return { movements: [], assets: [], damaged: [] }
+
+  let reasonCol = -1
+  for (let c = 0; c < columnCount; c++) {
+    const label = normalizeHeader(cellValue(sheet, utils, headerRow, c))
+    if (/(KETERANGAN|KERUSAKAN|CATATAN)/.test(label)) {
+      reasonCol = c
+      break
+    }
+  }
+
+  const damaged: InventoryImportDamaged[] = []
+  for (let r = headerRow + 1; r < rows.length; r++) {
+    const name = String(cellValue(sheet, utils, r, nameCol) ?? '').trim()
+    if (!name) continue
+    if (/^(TOTAL|JUMLAH|NAMA MODEM|NO)$/i.test(name)) continue
+    const reason = reasonCol >= 0 ? String(cellValue(sheet, utils, r, reasonCol) ?? '').trim() : ''
+    damaged.push({ type: sheetName.trim(), name, reason })
+  }
+
+  return { movements: [], assets: [], damaged }
 }
