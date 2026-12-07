@@ -71,8 +71,8 @@ export async function POST(request: Request) {
           SET "name" = ${asset.name}, "unit" = ${asset.unit},
               "pic" = ${asset.pic}, "location" = ${asset.location},
               "condition" = ${asset.condition},
-              "purchaseDate" = ${asset.purchaseDate ?? null},
-              "issueDate" = ${asset.issueDate ?? null},
+              "purchaseDate" = ${asset.purchaseDate ?? null}::date,
+              "issueDate" = ${asset.issueDate ?? null}::date,
               "price" = ${asset.price ?? null}
           WHERE "id" = ${itemId}
         `
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
           VALUES
             (${code}, ${asset.name}, ${asset.unit}, 0, '',
              ${asset.pic}, ${asset.location}, ${asset.condition},
-             ${asset.purchaseDate ?? null}, ${asset.issueDate ?? null}, ${asset.price ?? null})
+             ${asset.purchaseDate ?? null}::date, ${asset.issueDate ?? null}::date, ${asset.price ?? null})
           RETURNING "id"
         `
         itemId = created[0].id

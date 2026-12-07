@@ -76,8 +76,8 @@ export async function POST(request: Request) {
       VALUES
         (${payload.code}, ${payload.name}, ${payload.unit}, ${payload.categoryId},
          ${payload.minStock}, ${payload.notes}, ${payload.pic}, ${payload.location},
-         ${payload.condition}, ${payload.purchaseDate ?? null},
-         ${payload.issueDate ?? null}, ${payload.price ?? null})
+         ${payload.condition}, ${payload.purchaseDate ?? null}::date,
+         ${payload.issueDate ?? null}::date, ${payload.price ?? null})
       RETURNING "id"
     `
 

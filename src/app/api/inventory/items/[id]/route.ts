@@ -38,8 +38,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
           "categoryId" = ${payload.categoryId}, "minStock" = ${payload.minStock},
           "notes" = ${payload.notes}, "pic" = ${payload.pic},
           "location" = ${payload.location}, "condition" = ${payload.condition},
-          "purchaseDate" = ${payload.purchaseDate ?? null},
-          "issueDate" = ${payload.issueDate ?? null},
+          "purchaseDate" = ${payload.purchaseDate ?? null}::date,
+          "issueDate" = ${payload.issueDate ?? null}::date,
           "price" = ${payload.price ?? null},
           "updatedAt" = CURRENT_TIMESTAMP
       WHERE "id" = ${itemId}
