@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as XLSX from 'xlsx'
 import {
+  buildInventoryNumber,
   computeInventoryStock,
   isEmptyOrValidInventoryDate,
   parseInventoryCategoryInput,
   parseInventoryItemInput,
   parseInventoryMovementInput,
+  parseInventoryNumberFormatInput,
   parseInventoryRequestInput,
 } from '@/lib/inventory'
 import { parseInventoryImportSheet } from '@/lib/inventory-import'
@@ -130,9 +132,9 @@ test('parser mengenali format daftar barang rusak', () => {
   ])
   const parsed = parseInventoryImportSheet(sheet, XLSX.utils, 'F670L')
   assert.deepEqual(parsed.damaged, [
-    { type: 'F670L', name: 'F670L', reason: 'Disconnect' },
-    { type: 'F670L', name: 'ONU F670L', reason: 'Mati' },
-    { type: 'F670L', name: 'F670L', reason: '' },
+    { inventoryNo: '', type: 'F670L', name: 'F670L', reason: 'Disconnect' },
+    { inventoryNo: '', type: 'F670L', name: 'ONU F670L', reason: 'Mati' },
+    { inventoryNo: '', type: 'F670L', name: 'F670L', reason: '' },
   ])
   assert.equal(parsed.movements.length, 0)
   assert.equal(parsed.assets.length, 0)
@@ -148,4 +150,41 @@ test('sheet ringkasan barang rusak dilewati agar tidak dobel', () => {
   ])
   const parsed = parseInventoryImportSheet(sheet, XLSX.utils, 'TOTAL MODEM RUSAKN')
   assert.equal(parsed.damaged.length, 0)
+})
+
+test('parser mengambil nomor hanya dari kolom nomor inventory eksplisit', () => {
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ['No', 'Nama Modem', 'Nomor Inventory', 'Keterangan'],
+    [1, 'ONU F670L', 'INV-001', 'Mati'],
+  ])
+  const parsed = parseInventoryImportSheet(sheet, XLSX.utils, 'F670L')
+  assert.deepEqual(parsed.damaged, [
+    { inventoryNo: 'INV-001', type: 'F670L', name: 'ONU F670L', reason: 'Mati' },
+  ])
+})
+
+test('format No. Inventory memvalidasi jenis, pola, dan nomor berjalan', () => {
+  assert.deepEqual(parseInventoryNumberFormatInput({ jenis: ' Modem ', pattern: ' MDM-{0000} ', nextNumber: '5' }), {
+    jenis: 'Modem',
+    pattern: 'MDM-{0000}',
+    nextNumber: 5,
+  })
+
+  // Pola tanpa token nomor urut ditolak.
+  assert.equal(parseInventoryNumberFormatInput({ jenis: 'Modem', pattern: 'MDM', nextNumber: 1 }), null)
+  // Token tak dikenal ditolak agar salah ketik tidak lolos.
+  assert.equal(parseInventoryNumberFormatInput({ jenis: 'Modem', pattern: 'MDM-{XXXX}', nextNumber: 1 }), null)
+  assert.equal(parseInventoryNumberFormatInput({ jenis: '', pattern: 'MDM-{0000}', nextNumber: 1 }), null)
+  assert.equal(parseInventoryNumberFormatInput({ jenis: 'Modem', pattern: 'MDM-{0000}', nextNumber: 0 }), null)
+  assert.equal(parseInventoryNumberFormatInput(null), null)
+})
+
+test('buildInventoryNumber mengisi token sesuai pola dan urutan', () => {
+  const date = new Date('2026-03-09T10:00:00.000Z')
+  assert.equal(buildInventoryNumber('MDM-{0000}', 'Modem', 7, date), 'MDM-0007')
+  assert.equal(buildInventoryNumber('{JENIS}-{YYYY}{MM}-{0000}', 'Modem', 12, date), 'MODEM-202603-0012')
+  // Nomor urut lebih besar dari jumlah digit tetap tampil utuh.
+  assert.equal(buildInventoryNumber('INV-{00}', 'Kabel', 123, date), 'INV-123')
+  // Jenis dengan spasi/simbol dinormalisasi menjadi kode.
+  assert.equal(buildInventoryNumber('{JENIS}-{0000}', 'Kabel FO', 1, date), 'KABEL-FO-0001')
 })

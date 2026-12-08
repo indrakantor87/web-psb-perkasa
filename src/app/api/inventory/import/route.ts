@@ -54,6 +54,42 @@ export async function POST(request: Request) {
     const result = { imported: 0, failed: 0, items: 0, assets: 0, damaged: 0, errors: [] as string[] }
     const MAX_ERROR_DETAIL = 20
 
+    // Preserve manually entered inventory numbers when re-importing the same report.
+    const damagedKeys = (row: InventoryImportDamaged) =>
+      JSON.stringify([row.type, row.name, row.reason].map((value) => value.trim().toLowerCase()))
+    const existingDamaged = allDamaged.length > 0
+      ? await prisma.$queryRaw<Array<InventoryImportDamaged & { id: number }>>`
+          SELECT "id", "inventoryNo", "type", "name", "reason"
+          FROM "inventory_damaged_items"
+          WHERE "inventoryNo" <> ''
+          ORDER BY "id" ASC
+        `
+      : []
+    const existingNumbersByKey = new Map<string, string[]>()
+    for (const row of existingDamaged) {
+      const key = damagedKeys(row)
+      const numbers = existingNumbersByKey.get(key) ?? []
+      numbers.push(row.inventoryNo)
+      existingNumbersByKey.set(key, numbers)
+    }
+    const damagedSnapshot = allDamaged.map((row) => {
+      const previousNumbers = existingNumbersByKey.get(damagedKeys(row))
+      const previousNumber = previousNumbers?.shift() ?? ''
+      return { ...row, inventoryNo: row.inventoryNo.trim() || previousNumber }
+    })
+    const seenInventoryNumbers = new Set<string>()
+    for (const row of damagedSnapshot) {
+      if (!row.inventoryNo) continue
+      const key = row.inventoryNo.toLowerCase()
+      if (seenInventoryNumbers.has(key)) {
+        return NextResponse.json(
+          { error: `Nomor inventory "${row.inventoryNo}" muncul lebih dari satu kali. Periksa file sebelum impor.` },
+          { status: 400 }
+        )
+      }
+      seenInventoryNumbers.add(key)
+    }
+
     // --- Proses aset (register aset tetap) ---
     for (const asset of allAssets) {
       // Kode: pakai dari file, atau generate dari nama.
@@ -178,31 +214,33 @@ export async function POST(request: Request) {
     }
 
     // --- Proses daftar barang rusak (snapshot penuh → ganti data sebelumnya) ---
-    if (allDamaged.length > 0) {
+    if (damagedSnapshot.length > 0) {
       try {
-        await prisma.$executeRawUnsafe(`DELETE FROM "inventory_damaged_items"`)
-        const CHUNK = 300
-        for (let i = 0; i < allDamaged.length; i += CHUNK) {
-          const chunk = allDamaged.slice(i, i + CHUNK)
-          const params: string[] = []
-          const placeholders = chunk
-            .map((row, idx) => {
-              params.push(row.type, row.name, row.reason)
-              const base = idx * 3
-              return `($${base + 1}, $${base + 2}, $${base + 3})`
-            })
-            .join(', ')
-          await prisma.$executeRawUnsafe(
-            `INSERT INTO "inventory_damaged_items" ("type", "name", "reason") VALUES ${placeholders}`,
-            ...params
-          )
-        }
-        result.damaged = allDamaged.length
-        result.imported += allDamaged.length
+        await prisma.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`DELETE FROM "inventory_damaged_items"`)
+          const CHUNK = 300
+          for (let i = 0; i < damagedSnapshot.length; i += CHUNK) {
+            const chunk = damagedSnapshot.slice(i, i + CHUNK)
+            const params: string[] = []
+            const placeholders = chunk
+              .map((row, idx) => {
+                params.push(row.inventoryNo, row.type, row.name, row.reason)
+                const base = idx * 4
+                return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4})`
+              })
+              .join(', ')
+            await tx.$executeRawUnsafe(
+              `INSERT INTO "inventory_damaged_items" ("inventoryNo", "type", "name", "reason") VALUES ${placeholders}`,
+              ...params
+            )
+          }
+        })
+        result.damaged = damagedSnapshot.length
+        result.imported += damagedSnapshot.length
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err)
         console.error('[import] gagal menyimpan daftar barang rusak:', detail)
-        result.failed += allDamaged.length
+        result.failed += damagedSnapshot.length
         if (result.errors.length < MAX_ERROR_DETAIL) result.errors.push(`Gagal menyimpan daftar barang rusak: ${detail}`)
       }
     }

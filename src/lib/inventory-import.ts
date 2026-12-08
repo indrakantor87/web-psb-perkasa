@@ -46,6 +46,7 @@ export type InventoryImportAsset = {
 }
 
 export type InventoryImportDamaged = {
+  inventoryNo: string
   type: string
   name: string
   reason: string
@@ -527,11 +528,13 @@ function parseDamagedSheet(
   let headerRow = -1
   let nameCol = -1
   let summaryCol = -1
+  let inventoryNoCol = -1
   for (let r = 0; r < Math.min(rows.length, 15); r++) {
     for (let c = 0; c < columnCount; c++) {
       const label = normalizeHeader(cellValue(sheet, utils, r, c))
       if (label === 'NAMA MODEM') nameCol = c
       else if (label === 'TYPE MODEM' || label === 'TIPE MODEM' || label === 'TOTAL MODEM') summaryCol = c
+      else if (/^(NO INVENTORY|NOMOR INVENTORY|INVENTORY NO|INVENTORY NUMBER)$/.test(label)) inventoryNoCol = c
     }
     if (nameCol >= 0 || summaryCol >= 0) {
       headerRow = r
@@ -555,8 +558,11 @@ function parseDamagedSheet(
     const name = String(cellValue(sheet, utils, r, nameCol) ?? '').trim()
     if (!name) continue
     if (/^(TOTAL|JUMLAH|NAMA MODEM|NO)$/i.test(name)) continue
+    const inventoryNo = inventoryNoCol >= 0
+      ? String(cellValue(sheet, utils, r, inventoryNoCol) ?? '').trim()
+      : ''
     const reason = reasonCol >= 0 ? String(cellValue(sheet, utils, r, reasonCol) ?? '').trim() : ''
-    damaged.push({ type: sheetName.trim(), name, reason })
+    damaged.push({ inventoryNo, type: sheetName.trim(), name, reason })
   }
 
   return { movements: [], assets: [], damaged }

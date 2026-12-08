@@ -109,6 +109,7 @@ async function ensureInventorySchema() {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "inventory_damaged_items" (
       "id" SERIAL PRIMARY KEY,
+      "inventoryNo" TEXT NOT NULL DEFAULT '',
       "type" TEXT NOT NULL DEFAULT '',
       "name" TEXT NOT NULL,
       "reason" TEXT NOT NULL DEFAULT '',
@@ -116,8 +117,34 @@ async function ensureInventorySchema() {
     );
   `)
 
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_damaged_items" ADD COLUMN IF NOT EXISTS "inventoryNo" TEXT NOT NULL DEFAULT '';`)
+
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS "inventory_damaged_items_type_idx" ON "inventory_damaged_items"("type");
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE UNIQUE INDEX IF NOT EXISTS "inventory_damaged_items_inventoryNo_unique"
+    ON "inventory_damaged_items"(LOWER("inventoryNo"))
+    WHERE "inventoryNo" <> '';
+  `)
+
+  // Master pola No. Inventory per jenis barang (mis. Modem → MDM-{0000}).
+  // Dipakai untuk membuat nomor barang secara otomatis dan berurutan.
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_number_formats" (
+      "id" SERIAL PRIMARY KEY,
+      "jenis" TEXT NOT NULL UNIQUE,
+      "pattern" TEXT NOT NULL,
+      "nextNumber" INTEGER NOT NULL DEFAULT 1,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE UNIQUE INDEX IF NOT EXISTS "inventory_number_formats_jenis_unique"
+    ON "inventory_number_formats"(LOWER("jenis"));
   `)
 }
 

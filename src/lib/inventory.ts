@@ -38,6 +38,12 @@ export type InventoryItemInput = {
   issueDate: string | null
   price: number | null
 }
+/** Pola No. Inventory per jenis barang (mis. Modem → MDM-{0000}). */
+export type InventoryNumberFormatInput = {
+  jenis: string
+  pattern: string
+  nextNumber: number
+}
 export type InventoryMovementInput = {
   itemId: number
   type: InventoryMovementType
@@ -85,6 +91,52 @@ export function parseInventoryCategoryInput(input: unknown): InventoryCategoryIn
   const name = String(value.name ?? '').trim()
   if (!name || name.length > 120) return null
   return { name }
+}
+
+/** Token yang dikenali pada pola No. Inventory. */
+export const INVENTORY_NUMBER_TOKENS = ['{0000}', '{YYYY}', '{MM}', '{JENIS}'] as const
+
+export function parseInventoryNumberFormatInput(input: unknown): InventoryNumberFormatInput | null {
+  if (!input || typeof input !== 'object') return null
+  const value = input as Record<string, unknown>
+
+  const jenis = String(value.jenis ?? '').trim()
+  if (!jenis || jenis.length > 80) return null
+
+  const pattern = String(value.pattern ?? '').trim()
+  if (!pattern || pattern.length > 80) return null
+  // Pola wajib memuat token nomor urut agar tiap barang memperoleh nomor berbeda.
+  if (!/\{0+\}/.test(pattern)) return null
+  // Tolak token tak dikenal agar salah ketik tidak lolos diam-diam.
+  const stripped = pattern.replace(/\{(0+|YYYY|MM|JENIS)\}/g, '')
+  if (stripped.includes('{') || stripped.includes('}')) return null
+
+  const nextNumber = toPositiveInt(value.nextNumber ?? 1)
+  if (nextNumber === null || nextNumber <= 0) return null
+
+  return { jenis, pattern, nextNumber }
+}
+
+/**
+ * Susun No. Inventory dari pola. Nomor urut mengisi token `{0000}`
+ * (jumlah digit mengikuti jumlah nol). Tanggal memakai zona Asia/Jakarta.
+ */
+export function buildInventoryNumber(
+  pattern: string,
+  jenis: string,
+  nextNumber: number,
+  date: Date = new Date()
+): string {
+  const dayKey = jakartaDayKey(date)
+  const [year, month] = dayKey.split('-')
+  const code = jenis.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  const sequence = Math.max(1, Math.floor(Number(nextNumber) || 1))
+
+  return pattern
+    .replace(/\{JENIS\}/g, () => code || 'ITEM')
+    .replace(/\{YYYY\}/g, () => year || '')
+    .replace(/\{MM\}/g, () => month || '')
+    .replace(/\{(0+)\}/g, (_match, zeros: string) => String(sequence).padStart(zeros.length, '0'))
 }
 
 function parseOptionalDate(value: unknown): string | null {

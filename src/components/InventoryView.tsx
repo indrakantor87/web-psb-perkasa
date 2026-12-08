@@ -7,6 +7,7 @@ import {
   ArrowUpFromLine,
   Ban,
   Boxes,
+  Camera,
   Check,
   ClipboardList,
   Layers,
@@ -23,14 +24,21 @@ import {
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import type { AssetPoint } from './InventoryAssetMap'
+import type { InventoryQrItem } from './InventoryQrLabelPrint'
 
 const InventoryAssetMap = dynamic(() => import('./InventoryAssetMap').then((m) => m.InventoryAssetMap), {
   ssr: false,
   loading: () => <div className="flex h-[420px] items-center justify-center rounded-xl border border-line text-sm text-ink-muted">Memuat peta...</div>,
 })
+const InventoryQrLabelPrint = dynamic(() => import('./InventoryQrLabelPrint').then((m) => m.InventoryQrLabelPrint), {
+  ssr: false,
+})
+const InventoryQrScanner = dynamic(() => import('./InventoryQrScanner').then((m) => m.InventoryQrScanner), {
+  ssr: false,
+})
 import { Card } from '@/components/ui/Card'
 import { jakartaDayKey } from '@/lib/jakarta-time'
-import { INVENTORY_LIST_LIMIT } from '@/lib/inventory'
+import { INVENTORY_LIST_LIMIT, buildInventoryNumber } from '@/lib/inventory'
 
 type InventorySummary = {
   totalItems: number
@@ -111,16 +119,26 @@ type InventoryAsset = {
 
 type DamagedItem = {
   id: number
+  inventoryNo: string
   type: string
   name: string
   reason: string
 }
 
-type TabKey = 'barang' | 'kategori' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
+type InventoryNumberFormat = {
+  id: number
+  jenis: string
+  pattern: string
+  nextNumber: number
+  preview: string
+}
+
+type TabKey = 'barang' | 'kategori' | 'nomor' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
 
 const TAB_LABELS: Record<TabKey, string> = {
   barang: 'Master Barang',
   kategori: 'Kategori',
+  nomor: 'No. Inventory',
   mutasi: 'Stok Masuk/Keluar',
   permintaan: 'Permintaan Barang',
   rusak: 'Barang Rusak',
@@ -236,10 +254,16 @@ function emptyItemForm(): ItemFormState {
   }
 }
 
-type DamagedFormState = { id: number | null; type: string; name: string; reason: string }
+type DamagedFormState = { id: number | null; inventoryNo: string; type: string; name: string; reason: string }
 
 function emptyDamagedForm(): DamagedFormState {
-  return { id: null, type: '', name: '', reason: '' }
+  return { id: null, inventoryNo: '', type: '', name: '', reason: '' }
+}
+
+type NumberFormatFormState = { id: number | null; jenis: string; pattern: string; nextNumber: string }
+
+function emptyNumberFormatForm(): NumberFormatFormState {
+  return { id: null, jenis: '', pattern: '', nextNumber: '1' }
 }
 
 export function InventoryView({ currentUserName = '' }: { currentUserName?: string }) {
@@ -250,6 +274,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [movements, setMovements] = useState<InventoryMovement[]>([])
   const [requests, setRequests] = useState<InventoryRequest[]>([])
   const [damaged, setDamaged] = useState<DamagedItem[]>([])
+  const [numberFormats, setNumberFormats] = useState<InventoryNumberFormat[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -259,6 +284,11 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [damagedSearch, setDamagedSearch] = useState('')
   const [itemForm, setItemForm] = useState<ItemFormState | null>(null)
   const [damagedForm, setDamagedForm] = useState<DamagedFormState | null>(null)
+  const [numberFormatForm, setNumberFormatForm] = useState<NumberFormatFormState | null>(null)
+  const [itemNumberJenis, setItemNumberJenis] = useState('')
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set())
+  const [qrPrintItems, setQrPrintItems] = useState<InventoryQrItem[] | null>(null)
+  const [scanTarget, setScanTarget] = useState<'movement' | 'request' | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [reportItemId, setReportItemId] = useState('')
   const [importing, setImporting] = useState(false)
@@ -309,22 +339,24 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     setLoading(true)
     setError('')
     try {
-      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, damagedRes, assetsRes] = await Promise.all([
+      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, damagedRes, numberFormatsRes, assetsRes] = await Promise.all([
         fetch('/api/inventory/summary', { cache: 'no-store' }),
         fetch('/api/inventory/categories', { cache: 'no-store' }),
         fetch('/api/inventory/items', { cache: 'no-store' }),
         fetch('/api/inventory/movements', { cache: 'no-store' }),
         fetch('/api/inventory/requests', { cache: 'no-store' }),
         fetch('/api/inventory/damaged', { cache: 'no-store' }),
+        fetch('/api/inventory/number-formats', { cache: 'no-store' }),
         fetch(`/api/inventory/assets?type=${assetType}&pop=${assetPop}&page=${assetPage}&pageSize=${assetPageSize}`, { cache: 'no-store' }),
       ])
-      const [summaryData, categoriesData, itemsData, movementsData, requestsData, damagedData, assetsData] = await Promise.all([
+      const [summaryData, categoriesData, itemsData, movementsData, requestsData, damagedData, numberFormatsData, assetsData] = await Promise.all([
         summaryRes.json(),
         categoriesRes.json(),
         itemsRes.json(),
         movementsRes.json(),
         requestsRes.json(),
         damagedRes.json(),
+        numberFormatsRes.json(),
         assetsRes.json(),
       ])
       if (!summaryRes.ok) throw new Error(summaryData.error || 'Gagal memuat ringkasan inventory.')
@@ -339,6 +371,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
       setMovements(Array.isArray(movementsData) ? movementsData : [])
       setRequests(Array.isArray(requestsData) ? requestsData : [])
       setDamaged(Array.isArray(damagedData) ? damagedData : [])
+      setNumberFormats(Array.isArray(numberFormatsData) ? numberFormatsData : [])
       setAssets(Array.isArray(assetsData.assets) ? assetsData.assets : [])
       setAssetPops(Array.isArray(assetsData.pops) ? assetsData.pops : [])
       setAssetTotals({
@@ -385,6 +418,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     if (!keyword) return damaged
     return damaged.filter(
       (item) =>
+        item.inventoryNo.toLowerCase().includes(keyword) ||
         item.name.toLowerCase().includes(keyword) ||
         item.type.toLowerCase().includes(keyword) ||
         item.reason.toLowerCase().includes(keyword)
@@ -397,6 +431,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const mutasiPagination = usePagination(movements)
   const permintaanPagination = usePagination(requests)
   const damagedPagination = usePagination(filteredDamaged)
+  const nomorPagination = usePagination(numberFormats)
 
   const lowStockItems = useMemo(() => items.filter((item) => item.stock < item.minStock), [items])
 
@@ -486,7 +521,12 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     setSaving(true)
     setError('')
     try {
-      const payload = { type: damagedForm.type, name: damagedForm.name, reason: damagedForm.reason }
+      const payload = {
+        inventoryNo: damagedForm.inventoryNo,
+        type: damagedForm.type,
+        name: damagedForm.name,
+        reason: damagedForm.reason,
+      }
       if (damagedForm.id) {
         await submitJson(`/api/inventory/damaged?id=${damagedForm.id}`, 'PATCH', payload)
         flash('Barang rusak berhasil diperbarui.')
@@ -515,6 +555,108 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
       setError(err instanceof Error ? err.message : 'Gagal menghapus barang rusak.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleNumberFormatSubmit = async () => {
+    if (!numberFormatForm) return
+    setSaving(true)
+    setError('')
+    try {
+      const payload = {
+        jenis: numberFormatForm.jenis,
+        pattern: numberFormatForm.pattern,
+        nextNumber: Number(numberFormatForm.nextNumber) || 1,
+      }
+      if (numberFormatForm.id) {
+        await submitJson(`/api/inventory/number-formats/${numberFormatForm.id}`, 'PATCH', payload)
+        flash('Pola No. Inventory berhasil diperbarui.')
+      } else {
+        await submitJson('/api/inventory/number-formats', 'POST', payload)
+        flash('Pola No. Inventory berhasil ditambahkan.')
+      }
+      setNumberFormatForm(null)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan pola No. Inventory.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDeleteNumberFormat = async (format: InventoryNumberFormat) => {
+    if (!window.confirm(`Hapus pola No. Inventory untuk jenis "${format.jenis}"?`)) return
+    setSaving(true)
+    setError('')
+    try {
+      await submitJson(`/api/inventory/number-formats/${format.id}`, 'DELETE', {})
+      flash('Pola No. Inventory berhasil dihapus.')
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus pola No. Inventory.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleGenerateItemCode = async (formatId: number) => {
+    setSaving(true)
+    setError('')
+    try {
+      const data = await submitJson(`/api/inventory/number-formats/${formatId}/next`, 'POST', {})
+      setItemForm((prev) => (prev ? { ...prev, code: data.number } : prev))
+      flash(`Nomor inventory dibuat: ${data.number}`)
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal membuat nomor inventory.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleSelectItem = (id: number) => {
+    setSelectedItemIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAllItems = () => {
+    setSelectedItemIds((prev) => {
+      if (prev.size === filteredItems.length && filteredItems.length > 0) {
+        return new Set()
+      }
+      return new Set(filteredItems.map((item) => item.id))
+    })
+  }
+
+  const handlePrintLabels = () => {
+    const selected = items
+      .filter((item) => selectedItemIds.has(item.id))
+      .map((item) => ({ code: item.code, name: item.name }))
+    if (selected.length === 0) {
+      setError('Pilih minimal satu barang untuk dicetak labelnya.')
+      return
+    }
+    setQrPrintItems(selected)
+  }
+
+  const handleScanResult = (code: string) => {
+    const trimmed = code.trim()
+    setScanTarget(null)
+    const matched = items.find((item) => item.code.trim().toLowerCase() === trimmed.toLowerCase())
+    if (!matched) {
+      setError(`Barang dengan kode "${trimmed}" tidak ditemukan.`)
+      return
+    }
+    if (scanTarget === 'movement') {
+      setMovementForm({ ...movementForm, itemId: String(matched.id) })
+      flash(`Barang ditemukan: ${matched.name}`)
+    } else if (scanTarget === 'request') {
+      setRequestForm({ ...requestForm, itemId: String(matched.id) })
+      flash(`Barang ditemukan: ${matched.name}`)
     }
   }
 
@@ -684,6 +826,14 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${map[status]}`}>{labels[status]}</span>
   }
 
+  const previewNumberFormat = (pattern: string, jenis: string, nextNumber: string) => {
+    try {
+      return buildInventoryNumber(pattern, jenis || 'Jenis', Number(nextNumber) || 1)
+    } catch {
+      return '-'
+    }
+  }
+
   const summaryCards = [
     { label: 'Jenis Barang', value: summary?.totalItems ?? 0, icon: Package, tone: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-300' },
     { label: 'Total Stok', value: summary?.totalStock ?? 0, icon: Boxes, tone: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300' },
@@ -768,7 +918,23 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                       className={`${inputClass} pl-9`}
                     />
                   </div>
-                  <button type="button" className={primaryButton} onClick={() => setItemForm(emptyItemForm())}>
+                  {selectedItemIds.size > 0 ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                      onClick={handlePrintLabels}
+                    >
+                      <Printer className="h-4 w-4" /> Cetak Label ({selectedItemIds.size})
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={primaryButton}
+                    onClick={() => {
+                      setItemForm(emptyItemForm())
+                      setItemNumberJenis('')
+                    }}
+                  >
                     <Plus className="h-4 w-4" /> Barang Baru
                   </button>
                   <label className={`${ghostButton} cursor-pointer ${importing ? 'opacity-60' : ''}`}>
@@ -779,9 +945,17 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[960px] border-collapse text-sm">
+                  <table className="w-full min-w-[1020px] border-collapse text-sm">
                     <thead>
                       <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 w-10">
+                          <input
+                            type="checkbox"
+                            checked={filteredItems.length > 0 && selectedItemIds.size === filteredItems.length}
+                            onChange={toggleSelectAllItems}
+                            aria-label="Pilih semua"
+                          />
+                        </th>
                         <th className="px-3 py-2 font-semibold">Kode</th>
                         <th className="px-3 py-2 font-semibold">Nama Barang</th>
                         <th className="px-3 py-2 font-semibold">Kategori</th>
@@ -798,13 +972,21 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     <tbody>
                       {filteredItems.length === 0 ? (
                         <tr>
-                          <td colSpan={11} className="px-3 py-8 text-center text-ink-muted">
+                          <td colSpan={12} className="px-3 py-8 text-center text-ink-muted">
                             Belum ada data barang.
                           </td>
                         </tr>
                       ) : (
                         barangPagination.paged.map((item) => (
                           <tr key={item.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2">
+                              <input
+                                type="checkbox"
+                                checked={selectedItemIds.has(item.id)}
+                                onChange={() => toggleSelectItem(item.id)}
+                                aria-label={`Pilih ${item.name}`}
+                              />
+                            </td>
                             <td className="px-3 py-2 font-mono text-xs text-ink-muted">{item.code}</td>
                             <td className="px-3 py-2 font-semibold text-ink">
                               {item.name}
@@ -917,23 +1099,113 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
               </div>
             ) : null}
 
+            {tab === 'nomor' ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-ink-muted">
+                    Atur format nomor inventory per jenis barang. Nomor dibuat otomatis & berurutan, dan bisa
+                    dipakai langsung pada form Master Barang.
+                  </p>
+                  <button type="button" className={primaryButton} onClick={() => setNumberFormatForm(emptyNumberFormatForm())}>
+                    <Plus className="h-4 w-4" /> Jenis Baru
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">Jenis</th>
+                        <th className="px-3 py-2 font-semibold">Pola</th>
+                        <th className="px-3 py-2 font-semibold">Contoh Nomor Berikutnya</th>
+                        <th className="px-3 py-2 text-right font-semibold">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {numberFormats.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="px-3 py-8 text-center text-ink-muted">
+                            Belum ada format No. Inventory. Tambahkan jenis barang terlebih dahulu.
+                          </td>
+                        </tr>
+                      ) : (
+                        nomorPagination.paged.map((format) => (
+                          <tr key={format.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2 font-semibold text-ink">{format.jenis}</td>
+                            <td className="px-3 py-2 font-mono text-xs text-ink-muted">{format.pattern}</td>
+                            <td className="px-3 py-2 font-mono text-xs font-semibold text-blue-600 dark:text-blue-300">
+                              {format.preview}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  className={ghostButton}
+                                  onClick={() =>
+                                    setNumberFormatForm({
+                                      id: format.id,
+                                      jenis: format.jenis,
+                                      pattern: format.pattern,
+                                      nextNumber: String(format.nextNumber),
+                                    })
+                                  }
+                                >
+                                  <Pencil className="h-3.5 w-3.5" /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className={dangerButton}
+                                  onClick={() => handleDeleteNumberFormat(format)}
+                                  disabled={saving}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" /> Hapus
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <ListPagination
+                  total={nomorPagination.total}
+                  page={nomorPagination.page}
+                  totalPages={nomorPagination.totalPages}
+                  pageSize={nomorPagination.pageSize}
+                  setPage={nomorPagination.setPage}
+                  setPageSize={nomorPagination.setPageSize}
+                  label="jenis"
+                />
+              </div>
+            ) : null}
+
             {tab === 'mutasi' ? (
               <div className="space-y-4">
                 <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <label className={labelClass}>Barang</label>
-                    <select
-                      value={movementForm.itemId}
-                      onChange={(event) => setMovementForm({ ...movementForm, itemId: event.target.value })}
-                      className={inputClass}
-                    >
-                      <option value="">Pilih barang</option>
-                      {items.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} ({item.code})
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex gap-2">
+                      <select
+                        value={movementForm.itemId}
+                        onChange={(event) => setMovementForm({ ...movementForm, itemId: event.target.value })}
+                        className={inputClass}
+                      >
+                        <option value="">Pilih barang</option>
+                        {items.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name} ({item.code})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="inline-flex shrink-0 items-center justify-center rounded-lg border border-line px-3 text-ink-muted hover:bg-surface-muted"
+                        onClick={() => setScanTarget('movement')}
+                        title="Scan QR"
+                      >
+                        <Camera className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className={labelClass}>Jenis</label>
@@ -1075,18 +1347,28 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                 <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <label className={labelClass}>Barang</label>
-                    <select
-                      value={requestForm.itemId}
-                      onChange={(event) => setRequestForm({ ...requestForm, itemId: event.target.value })}
-                      className={inputClass}
-                    >
-                      <option value="">Pilih barang</option>
-                      {items.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} ({item.code})
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex gap-2">
+                      <select
+                        value={requestForm.itemId}
+                        onChange={(event) => setRequestForm({ ...requestForm, itemId: event.target.value })}
+                        className={inputClass}
+                      >
+                        <option value="">Pilih barang</option>
+                        {items.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name} ({item.code})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="inline-flex shrink-0 items-center justify-center rounded-lg border border-line px-3 text-ink-muted hover:bg-surface-muted"
+                        onClick={() => setScanTarget('request')}
+                        title="Scan QR"
+                      >
+                        <Camera className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className={labelClass}>Jumlah</label>
@@ -1227,7 +1509,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                         setDamagedSearch(event.target.value)
                         damagedPagination.setPage(1)
                       }}
-                      placeholder="Cari tipe / nama / keterangan"
+                      placeholder="Cari nomor inventory / tipe / nama / keterangan"
                       className={`${inputClass} pl-9`}
                     />
                   </div>
@@ -1239,9 +1521,10 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   </button>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-sm">
+                  <table className="w-full min-w-[760px] text-sm">
                     <thead>
                       <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <th className="px-3 py-2 font-semibold">No. Inventory</th>
                         <th className="px-3 py-2 font-semibold">Tipe</th>
                         <th className="px-3 py-2 font-semibold">Nama Barang</th>
                         <th className="px-3 py-2 font-semibold">Keterangan</th>
@@ -1251,13 +1534,16 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     <tbody>
                       {filteredDamaged.length === 0 ? (
                         <tr>
-                          <td colSpan={4} className="px-3 py-6 text-center text-ink-muted">
+                          <td colSpan={5} className="px-3 py-6 text-center text-ink-muted">
                             Belum ada data barang rusak. Tambahkan lewat tombol di atas atau impor file laporan barang rusak.
                           </td>
                         </tr>
                       ) : (
                         damagedPagination.paged.map((item) => (
                           <tr key={item.id} className="border-b border-line/70 last:border-0">
+                            <td className="px-3 py-2 font-mono text-xs font-semibold text-ink">
+                              {item.inventoryNo || <span className="font-sans font-normal text-ink-muted">Belum diisi</span>}
+                            </td>
                             <td className="px-3 py-2 font-semibold text-ink">{item.type || '-'}</td>
                             <td className="px-3 py-2 text-ink">{item.name}</td>
                             <td className="px-3 py-2 text-ink-muted">{item.reason || '-'}</td>
@@ -1266,7 +1552,13 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                                 <button
                                   type="button"
                                   className={ghostButton}
-                                  onClick={() => setDamagedForm({ id: item.id, type: item.type, name: item.name, reason: item.reason })}
+                                  onClick={() => setDamagedForm({
+                                    id: item.id,
+                                    inventoryNo: item.inventoryNo,
+                                    type: item.type,
+                                    name: item.name,
+                                    reason: item.reason,
+                                  })}
                                 >
                                   <Pencil className="h-3.5 w-3.5" /> Edit
                                 </button>
@@ -1698,14 +1990,48 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
               </button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Kode Barang</label>
-                <input
-                  value={itemForm.code}
-                  onChange={(event) => setItemForm({ ...itemForm, code: event.target.value })}
-                  placeholder="Contoh: ONT-001"
-                  className={inputClass}
-                />
+              <div className="sm:col-span-2">
+                <label className={labelClass}>Kode Barang / No. Inventory</label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    value={itemForm.code}
+                    onChange={(event) => setItemForm({ ...itemForm, code: event.target.value })}
+                    placeholder="Contoh: MDM-0001"
+                    className={`${inputClass} min-w-[160px] flex-1`}
+                  />
+                  {numberFormats.length > 0 ? (
+                    <>
+                      <select
+                        value={itemNumberJenis}
+                        onChange={(event) => setItemNumberJenis(event.target.value)}
+                        className={`${inputClass} w-auto`}
+                      >
+                        <option value="">Pilih jenis…</option>
+                        {numberFormats.map((format) => (
+                          <option key={format.id} value={format.id}>
+                            {format.jenis}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className={ghostButton}
+                        disabled={!itemNumberJenis || saving}
+                        onClick={() => {
+                          const format = numberFormats.find((f) => String(f.id) === itemNumberJenis)
+                          if (format) void handleGenerateItemCode(format.id)
+                        }}
+                      >
+                        Buat Nomor
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {numberFormats.length > 0
+                    ? 'Pilih jenis lalu klik "Buat Nomor" untuk mengisi otomatis, atau ketik manual.'
+                    : 'Atur format di tab "No. Inventory" untuk membuat nomor otomatis.'}
+                </p>
               </div>
               <div>
                 <label className={labelClass}>Satuan</label>
@@ -1841,6 +2167,17 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
             </div>
             <div className="grid gap-3">
               <div>
+                <label className={labelClass}>Nomor Inventory</label>
+                <input
+                  value={damagedForm.inventoryNo}
+                  onChange={(event) => setDamagedForm({ ...damagedForm, inventoryNo: event.target.value })}
+                  placeholder="Masukkan nomor pada label fisik"
+                  maxLength={80}
+                  className={inputClass}
+                />
+                <p className="mt-1 text-xs text-ink-muted">Opsional jika unit belum memiliki label nomor inventory.</p>
+              </div>
+              <div>
                 <label className={labelClass}>Tipe</label>
                 <input
                   value={damagedForm.type}
@@ -1878,6 +2215,82 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
             </div>
           </div>
         </div>
+      ) : null}
+
+      {numberFormatForm ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="mt-10 w-full max-w-lg rounded-2xl border border-line bg-surface p-5 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-ink">
+                {numberFormatForm.id ? 'Edit Format No. Inventory' : 'Format No. Inventory Baru'}
+              </h2>
+              <button type="button" onClick={() => setNumberFormatForm(null)} className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid gap-3">
+              <div>
+                <label className={labelClass}>Jenis Barang *</label>
+                <input
+                  value={numberFormatForm.jenis}
+                  onChange={(event) => setNumberFormatForm({ ...numberFormatForm, jenis: event.target.value })}
+                  placeholder="Contoh: Modem"
+                  maxLength={80}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Pola Nomor *</label>
+                <input
+                  value={numberFormatForm.pattern}
+                  onChange={(event) => setNumberFormatForm({ ...numberFormatForm, pattern: event.target.value })}
+                  placeholder="Contoh: MDM-{0000}"
+                  maxLength={80}
+                  className={`${inputClass} font-mono`}
+                />
+                <p className="mt-1 text-xs text-ink-muted">
+                  Token: <span className="font-mono">{'{0000}'}</span> nomor urut ·{' '}
+                  <span className="font-mono">{'{YYYY}'}</span> tahun ·{' '}
+                  <span className="font-mono">{'{MM}'}</span> bulan ·{' '}
+                  <span className="font-mono">{'{JENIS}'}</span> nama jenis. Pola wajib memuat{' '}
+                  <span className="font-mono">{'{0000}'}</span>.
+                </p>
+              </div>
+              <div>
+                <label className={labelClass}>Nomor Berjalan</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={numberFormatForm.nextNumber}
+                  onChange={(event) => setNumberFormatForm({ ...numberFormatForm, nextNumber: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div className="rounded-lg border border-line bg-surface-muted px-3 py-2">
+                <span className="text-xs font-semibold text-ink-muted">Contoh nomor berikutnya: </span>
+                <span className="font-mono text-sm font-semibold text-blue-600 dark:text-blue-300">
+                  {previewNumberFormat(numberFormatForm.pattern, numberFormatForm.jenis, numberFormatForm.nextNumber)}
+                </span>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className={ghostButton} onClick={() => setNumberFormatForm(null)} disabled={saving}>
+                Batal
+              </button>
+              <button type="button" className={primaryButton} onClick={handleNumberFormatSubmit} disabled={saving}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Simpan
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {qrPrintItems ? (
+        <InventoryQrLabelPrint items={qrPrintItems} onClose={() => setQrPrintItems(null)} />
+      ) : null}
+
+      {scanTarget ? (
+        <InventoryQrScanner onResult={handleScanResult} onClose={() => setScanTarget(null)} />
       ) : null}
 
       {poleForm ? (

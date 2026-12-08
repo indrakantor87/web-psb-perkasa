@@ -62,3 +62,6 @@ next-env.d.ts
 # artefak build Android di root workspace
 /*.apk
 /*.aab
+
+# konfigurasi editor lokal
+.vscode/

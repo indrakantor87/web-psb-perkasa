@@ -6,6 +6,7 @@ export const runtime = 'nodejs'
 
 type DamagedRow = {
   id: number
+  inventoryNo: string
   type: string
   name: string
   reason: string
@@ -15,12 +16,13 @@ type DamagedRow = {
 function parseDamagedInput(body: unknown) {
   if (!body || typeof body !== 'object') return null
   const raw = body as Record<string, unknown>
+  const inventoryNo = String(raw.inventoryNo ?? '').trim()
   const type = String(raw.type ?? '').trim()
   const name = String(raw.name ?? '').trim()
   const reason = String(raw.reason ?? '').trim()
   if (!name || name.length > 120) return null
-  if (type.length > 120 || reason.length > 240) return null
-  return { type, name, reason }
+  if (inventoryNo.length > 80 || type.length > 120 || reason.length > 240) return null
+  return { inventoryNo, type, name, reason }
 }
 
 /** Daftar unit barang rusak (mis. dari impor Laporan Modem Rusak). */
@@ -30,13 +32,14 @@ export async function GET() {
 
   try {
     const rows = await prisma.$queryRaw<DamagedRow[]>`
-      SELECT "id", "type", "name", "reason", "createdAt"
+      SELECT "id", "inventoryNo", "type", "name", "reason", "createdAt"
       FROM "inventory_damaged_items"
-      ORDER BY "type" ASC, "name" ASC, "id" ASC
+      ORDER BY "type" ASC, "inventoryNo" ASC, "name" ASC, "id" ASC
     `
     return NextResponse.json(
       rows.map((row) => ({
         id: row.id,
+        inventoryNo: row.inventoryNo,
         type: row.type,
         name: row.name,
         reason: row.reason,
@@ -57,9 +60,19 @@ export async function POST(request: Request) {
     if (!payload) {
       return NextResponse.json({ error: 'Data tidak valid. Nama barang wajib diisi.' }, { status: 400 })
     }
+    if (payload.inventoryNo) {
+      const duplicate = await prisma.$queryRaw<Array<{ id: number }>>`
+        SELECT "id" FROM "inventory_damaged_items"
+        WHERE LOWER("inventoryNo") = LOWER(${payload.inventoryNo})
+        LIMIT 1
+      `
+      if (duplicate.length > 0) {
+        return NextResponse.json({ error: 'Nomor inventory sudah digunakan.' }, { status: 409 })
+      }
+    }
     const created = await prisma.$queryRaw<Array<{ id: number }>>`
-      INSERT INTO "inventory_damaged_items" ("type", "name", "reason")
-      VALUES (${payload.type}, ${payload.name}, ${payload.reason})
+      INSERT INTO "inventory_damaged_items" ("inventoryNo", "type", "name", "reason")
+      VALUES (${payload.inventoryNo}, ${payload.type}, ${payload.name}, ${payload.reason})
       RETURNING "id"
     `
     return NextResponse.json({ id: created[0].id, ...payload }, { status: 201 })
@@ -81,9 +94,20 @@ export async function PATCH(request: Request) {
     if (!payload) {
       return NextResponse.json({ error: 'Data tidak valid. Nama barang wajib diisi.' }, { status: 400 })
     }
+    if (payload.inventoryNo) {
+      const duplicate = await prisma.$queryRaw<Array<{ id: number }>>`
+        SELECT "id" FROM "inventory_damaged_items"
+        WHERE LOWER("inventoryNo") = LOWER(${payload.inventoryNo}) AND "id" <> ${id}
+        LIMIT 1
+      `
+      if (duplicate.length > 0) {
+        return NextResponse.json({ error: 'Nomor inventory sudah digunakan.' }, { status: 409 })
+      }
+    }
     await prisma.$queryRaw`
       UPDATE "inventory_damaged_items"
-      SET "type" = ${payload.type}, "name" = ${payload.name}, "reason" = ${payload.reason}
+      SET "inventoryNo" = ${payload.inventoryNo},
+          "type" = ${payload.type}, "name" = ${payload.name}, "reason" = ${payload.reason}
       WHERE "id" = ${id}
     `
     return NextResponse.json({ id, ...payload })
