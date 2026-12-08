@@ -39,6 +39,7 @@ const InventoryQrScanner = dynamic(() => import('./InventoryQrScanner').then((m)
 import { Card } from '@/components/ui/Card'
 import { jakartaDayKey } from '@/lib/jakarta-time'
 import { INVENTORY_LIST_LIMIT, buildInventoryNumber } from '@/lib/inventory'
+import { InventoryDashboard } from './InventoryDashboard'
 
 type InventorySummary = {
   totalItems: number
@@ -133,9 +134,10 @@ type InventoryNumberFormat = {
   preview: string
 }
 
-type TabKey = 'barang' | 'kategori' | 'nomor' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
+type TabKey = 'dashboard' | 'barang' | 'kategori' | 'nomor' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
 
 const TAB_LABELS: Record<TabKey, string> = {
+  dashboard: 'Dashboard',
   barang: 'Master Barang',
   kategori: 'Kategori',
   nomor: 'No. Inventory',
@@ -267,7 +269,7 @@ function emptyNumberFormatForm(): NumberFormatFormState {
 }
 
 export function InventoryView({ currentUserName = '' }: { currentUserName?: string }) {
-  const [tab, setTab] = useState<TabKey>('barang')
+  const [tab, setTab] = useState<TabKey>('dashboard')
   const [summary, setSummary] = useState<InventorySummary | null>(null)
   const [categories, setCategories] = useState<InventoryCategory[]>([])
   const [items, setItems] = useState<InventoryItem[]>([])
@@ -897,7 +899,9 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
           ))}
         </div>
 
-        {loading ? (
+        {tab === 'dashboard' ? (
+          <InventoryDashboard />
+        ) : loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" /> Memuat data inventory...
           </div>
