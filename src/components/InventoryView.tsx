@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
   Ban,
@@ -13,7 +12,6 @@ import {
   Layers,
   Loader2,
   MapPin,
-  Package,
   Pencil,
   Plus,
   Printer,
@@ -40,15 +38,6 @@ import { Card } from '@/components/ui/Card'
 import { jakartaDayKey } from '@/lib/jakarta-time'
 import { INVENTORY_LIST_LIMIT, buildInventoryNumber } from '@/lib/inventory'
 import { InventoryDashboard } from './InventoryDashboard'
-
-type InventorySummary = {
-  totalItems: number
-  totalStock: number
-  lowStockCount: number
-  openRequests: number
-  stockInThisMonth: number
-  stockOutThisMonth: number
-}
 
 type InventoryCategory = { id: number; name: string; itemCount?: number }
 
@@ -134,10 +123,9 @@ type InventoryNumberFormat = {
   preview: string
 }
 
-type TabKey = 'dashboard' | 'barang' | 'kategori' | 'nomor' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
+type TabKey = 'barang' | 'kategori' | 'nomor' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
 
 const TAB_LABELS: Record<TabKey, string> = {
-  dashboard: 'Dashboard',
   barang: 'Master Barang',
   kategori: 'Kategori',
   nomor: 'No. Inventory',
@@ -269,8 +257,7 @@ function emptyNumberFormatForm(): NumberFormatFormState {
 }
 
 export function InventoryView({ currentUserName = '' }: { currentUserName?: string }) {
-  const [tab, setTab] = useState<TabKey>('dashboard')
-  const [summary, setSummary] = useState<InventorySummary | null>(null)
+  const [tab, setTab] = useState<TabKey>('barang')
   const [categories, setCategories] = useState<InventoryCategory[]>([])
   const [items, setItems] = useState<InventoryItem[]>([])
   const [movements, setMovements] = useState<InventoryMovement[]>([])
@@ -341,8 +328,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     setLoading(true)
     setError('')
     try {
-      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, damagedRes, numberFormatsRes, assetsRes] = await Promise.all([
-        fetch('/api/inventory/summary', { cache: 'no-store' }),
+      const [categoriesRes, itemsRes, movementsRes, requestsRes, damagedRes, numberFormatsRes, assetsRes] = await Promise.all([
         fetch('/api/inventory/categories', { cache: 'no-store' }),
         fetch('/api/inventory/items', { cache: 'no-store' }),
         fetch('/api/inventory/movements', { cache: 'no-store' }),
@@ -351,8 +337,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         fetch('/api/inventory/number-formats', { cache: 'no-store' }),
         fetch(`/api/inventory/assets?type=${assetType}&pop=${assetPop}&page=${assetPage}&pageSize=${assetPageSize}`, { cache: 'no-store' }),
       ])
-      const [summaryData, categoriesData, itemsData, movementsData, requestsData, damagedData, numberFormatsData, assetsData] = await Promise.all([
-        summaryRes.json(),
+      const [categoriesData, itemsData, movementsData, requestsData, damagedData, numberFormatsData, assetsData] = await Promise.all([
         categoriesRes.json(),
         itemsRes.json(),
         movementsRes.json(),
@@ -361,13 +346,11 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         numberFormatsRes.json(),
         assetsRes.json(),
       ])
-      if (!summaryRes.ok) throw new Error(summaryData.error || 'Gagal memuat ringkasan inventory.')
       if (!categoriesRes.ok) throw new Error(categoriesData.error || 'Gagal memuat kategori.')
       if (!itemsRes.ok) throw new Error(itemsData.error || 'Gagal memuat data barang.')
       if (!movementsRes.ok) throw new Error(movementsData.error || 'Gagal memuat mutasi stok.')
       if (!requestsRes.ok) throw new Error(requestsData.error || 'Gagal memuat permintaan barang.')
 
-      setSummary(summaryData)
       setCategories(Array.isArray(categoriesData) ? categoriesData : [])
       setItems(Array.isArray(itemsData) ? itemsData : [])
       setMovements(Array.isArray(movementsData) ? movementsData : [])
@@ -836,15 +819,6 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     }
   }
 
-  const summaryCards = [
-    { label: 'Jenis Barang', value: summary?.totalItems ?? 0, icon: Package, tone: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-300' },
-    { label: 'Total Stok', value: summary?.totalStock ?? 0, icon: Boxes, tone: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300' },
-    { label: 'Stok Menipis', value: summary?.lowStockCount ?? 0, icon: AlertTriangle, tone: 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-300' },
-    { label: 'Permintaan Baru', value: summary?.openRequests ?? 0, icon: ClipboardList, tone: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300' },
-    { label: 'Stok Masuk (Bulan Ini)', value: summary?.stockInThisMonth ?? 0, icon: ArrowDownToLine, tone: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300' },
-    { label: 'Stok Keluar (Bulan Ini)', value: summary?.stockOutThisMonth ?? 0, icon: ArrowUpFromLine, tone: 'text-orange-600 bg-orange-50 dark:bg-orange-950/50 dark:text-orange-300' },
-  ]
-
   return (
     <div className="space-y-4 pb-8 sm:space-y-5">
       <section className="rounded-2xl border border-blue-100 bg-gradient-to-r from-white via-blue-50 to-sky-100 p-5 shadow-sm dark:border-blue-900/50 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950 sm:p-6">
@@ -860,17 +834,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        {summaryCards.map((card) => (
-          <Card key={card.label} className="p-3 shadow-sm">
-            <div className={`mb-2 inline-flex h-8 w-8 items-center justify-center rounded-lg ${card.tone}`}>
-              <card.icon className="h-4 w-4" />
-            </div>
-            <p className="text-xl font-bold text-ink">{formatNumber(card.value)}</p>
-            <p className="text-[11px] font-medium text-ink-muted">{card.label}</p>
-          </Card>
-        ))}
-      </div>
+      <InventoryDashboard />
 
       {notice ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -899,9 +863,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
           ))}
         </div>
 
-        {tab === 'dashboard' ? (
-          <InventoryDashboard />
-        ) : loading ? (
+        {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" /> Memuat data inventory...
           </div>
