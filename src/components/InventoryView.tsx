@@ -10,6 +10,7 @@ import {
   Camera,
   Check,
   ClipboardList,
+  FileDown,
   Layers,
   Loader2,
   MapPin,
@@ -17,6 +18,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -346,8 +348,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [numberFormats, setNumberFormats] = useState<InventoryNumberFormat[]>([])
   const [deployments, setDeployments] = useState<Deployment[]>([])
   const [selectedDeployment, setSelectedDeployment] = useState<DeploymentDetail | null>(null)
-  // Unit yang dipilih untuk dicetak labelnya di tab Tracking Barang.
-  const [selectedDeploymentPrintIds, setSelectedDeploymentPrintIds] = useState<Set<number>>(new Set())
+  const [syncingTracking, setSyncingTracking] = useState(false)
   const [trackingSearch, setTrackingSearch] = useState('')
   const [trackingStatus, setTrackingStatus] = useState('')
   const [statusForm, setStatusForm] = useState<{
@@ -371,6 +372,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [itemNumberJenis, setItemNumberJenis] = useState('')
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set())
   const [qrPrintItems, setQrPrintItems] = useState<InventoryQrItem[] | null>(null)
+  const [printingLabels, setPrintingLabels] = useState(false)
   const [scanTarget, setScanTarget] = useState<'movement' | 'request' | 'tracking' | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [reportItemId, setReportItemId] = useState('')
@@ -695,8 +697,13 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         needsTracking: itemForm.needsTracking,
       }
       if (itemForm.id) {
-        await submitJson(`/api/inventory/items/${itemForm.id}`, 'PATCH', payload)
-        flash('Barang berhasil diperbarui.')
+        const res = await submitJson(`/api/inventory/items/${itemForm.id}`, 'PATCH', payload)
+        const createdUnits = Number((res as { createdUnits?: number })?.createdUnits ?? 0)
+        flash(
+          createdUnits > 0
+            ? `Barang diperbarui. ${createdUnits} unit tracking dibuat dari stok yang ada.`
+            : 'Barang berhasil diperbarui.'
+        )
       } else {
         await submitJson('/api/inventory/items', 'POST', payload)
         flash('Barang berhasil ditambahkan.')
@@ -841,44 +848,166 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     })
   }
 
-  const handlePrintLabels = () => {
-    const selected = items
-      .filter((item) => selectedItemIds.has(item.id))
-      .map((item) => ({ code: item.code, name: item.name }))
-    if (selected.length === 0) {
+  // Cetak label dari Master Barang. Untuk barang bertanda tracking, label berisi
+  // No. Inventory setiap unit (unik); barang biasa memakai kode barang.
+  const handlePrintLabels = async () => {
+    const selectedItems = items.filter((item) => selectedItemIds.has(item.id))
+    if (selectedItems.length === 0) {
       setError('Pilih minimal satu barang untuk dicetak labelnya.')
       return
     }
-    setQrPrintItems(selected)
+    setPrintingLabels(true)
+    setError('')
+    try {
+      const labels: InventoryQrItem[] = []
+      const pushStockCopies = (item: InventoryItem) => {
+        const copies = Math.max(0, Math.floor(item.stock))
+        for (let i = 0; i < copies; i++) labels.push({ code: item.code, name: item.name })
+      }
+      for (const item of selectedItems) {
+        if (item.needsTracking) {
+          const res = await fetch(`/api/inventory/deployments?itemId=${item.id}&limit=5000`, { cache: 'no-store' })
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.error || `Gagal memuat unit ${item.name}.`)
+          const units = Array.isArray(data) ? data : []
+          if (units.length === 0) {
+            pushStockCopies(item)
+          } else {
+            for (const unit of units) {
+              labels.push({ code: unit.inventoryNo ?? item.code, name: item.name })
+            }
+          }
+        } else {
+          pushStockCopies(item)
+        }
+      }
+      if (labels.length === 0) {
+        setError('Tidak ada label untuk dicetak.')
+        return
+      }
+      setQrPrintItems(labels)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyiapkan label.')
+    } finally {
+      setPrintingLabels(false)
+    }
   }
 
-  // Cetak label per-unit untuk deployment yang dipilih di tab Tracking Barang.
-  const handlePrintDeploymentLabels = () => {
-    const selected = deployments
-      .filter((d) => selectedDeploymentPrintIds.has(d.id))
-      .map((d) => ({ code: d.inventoryNo, name: d.itemName ?? '' }))
-    if (selected.length === 0) {
-      setError('Pilih minimal satu unit untuk dicetak labelnya.')
+  // Melengkapi unit tracking dari stok yang sudah ada (untuk barang yang baru diaktifkan tracking).
+  const handleSyncTrackingUnits = async () => {
+    setSyncingTracking(true)
+    setError('')
+    try {
+      const res = await submitJson('/api/inventory/deployments/sync', 'POST', {})
+      const created = Number((res as { created?: number })?.created ?? 0)
+      if (created > 0) flash(`${created} unit tracking dibuat dari stok yang tersedia.`)
+      else flash('Semua unit tracking sudah sesuai dengan stok.')
+      await loadDeployments()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyinkronkan unit tracking.')
+    } finally {
+      setSyncingTracking(false)
+    }
+  }
+
+  // Export Rekap Stok Barang ke PDF (seluruh barang, bukan hanya halaman aktif).
+  const exportRekapStokPdf = async () => {
+    if (items.length === 0) {
+      setError('Belum ada data barang untuk diekspor.')
       return
     }
-    setSelectedDeploymentPrintIds(new Set())
-    setQrPrintItems(selected)
+    setError('')
+    try {
+      const { jsPDF } = await import('jspdf')
+      const { default: autoTable } = await import('jspdf-autotable')
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' })
+      const generatedAt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
+      doc.setFontSize(14)
+      doc.text('Rekap Stok Barang', 40, 40)
+      doc.setFontSize(9)
+      doc.setTextColor(100)
+      doc.text(`Perkasa Networks - Dibuat: ${generatedAt}`, 40, 56)
+      autoTable(doc, {
+        startY: 70,
+        head: [['No', 'Kode', 'Barang', 'Kategori', 'Stok', 'Min', 'Status']],
+        body: items.map((item, index) => [
+          index + 1,
+          item.code,
+          item.name,
+          item.categoryName ?? '-',
+          `${formatNumber(item.stock)} ${item.unit}`,
+          formatNumber(item.minStock),
+          item.stock < item.minStock ? 'Perlu Restock' : 'Aman',
+        ]),
+        styles: { fontSize: 8, cellPadding: 4 },
+        headStyles: { fillColor: [37, 99, 235], textColor: 255 },
+        alternateRowStyles: { fillColor: [245, 247, 250] },
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 30 },
+          4: { halign: 'right' },
+          5: { halign: 'right' },
+        },
+      })
+      doc.save(`rekap-stok-barang-${jakartaDayKey(new Date())}.pdf`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengekspor PDF.')
+    }
   }
 
-  const toggleDeploymentPrint = (id: number) => {
-    setSelectedDeploymentPrintIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const toggleAllDeploymentPrint = () => {
-    if (selectedDeploymentPrintIds.size === deployments.length) {
-      setSelectedDeploymentPrintIds(new Set())
-    } else {
-      setSelectedDeploymentPrintIds(new Set(deployments.map((d) => d.id)))
+  // Export Laporan Stok per Item ke PDF untuk barang yang sedang dipilih.
+  const exportLaporanItemPdf = async () => {
+    if (!reportItem) {
+      setError('Pilih barang terlebih dahulu untuk diekspor.')
+      return
+    }
+    setError('')
+    try {
+      const { jsPDF } = await import('jspdf')
+      const { default: autoTable } = await import('jspdf-autotable')
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' })
+      const generatedAt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
+      doc.setFontSize(14)
+      doc.text('Laporan Stok per Item', 40, 40)
+      doc.setFontSize(10)
+      doc.text(`Nama Item: ${reportItem.name} (${reportItem.code})`, 40, 58)
+      doc.setFontSize(9)
+      doc.setTextColor(100)
+      doc.text(`Perkasa Networks - Dibuat: ${generatedAt}`, 40, 74)
+      autoTable(doc, {
+        startY: 88,
+        head: [['No', 'Hari / Tanggal', 'Kode', 'Nama', 'In', 'Out', 'Keterangan']],
+        body: reportMovements.map((movement, index) => [
+          index + 1,
+          movement.date,
+          movement.code || '-',
+          movement.partyName || '-',
+          movement.type === 'IN' ? formatNumber(movement.quantity) : '',
+          movement.type === 'OUT' ? formatNumber(movement.quantity) : '',
+          movement.note || '-',
+        ]),
+        foot: [
+          [
+            '',
+            '',
+            '',
+            'TOTAL SISA',
+            formatNumber(reportIn),
+            formatNumber(reportOut),
+            formatNumber(reportIn - reportOut),
+          ],
+        ],
+        styles: { fontSize: 8, cellPadding: 4 },
+        headStyles: { fillColor: [217, 119, 6], textColor: 255 },
+        footStyles: { fillColor: [217, 119, 6], textColor: 255, fontStyle: 'bold' },
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 30 },
+          4: { halign: 'right' },
+          5: { halign: 'right' },
+        },
+      })
+      doc.save(`laporan-stok-${reportItem.code}-${jakartaDayKey(new Date())}.pdf`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengekspor PDF.')
     }
   }
 
@@ -1177,10 +1306,13 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   {selectedItemIds.size > 0 ? (
                     <button
                       type="button"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-60 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300"
                       onClick={handlePrintLabels}
+                      disabled={printingLabels}
+                      title="Barang bertanda tracking akan dicetak label per-unit (No. Inventory)"
                     >
-                      <Printer className="h-4 w-4" /> Cetak Label ({selectedItemIds.size})
+                      {printingLabels ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+                      Cetak Label ({selectedItemIds.size})
                     </button>
                   ) : null}
                   <button
@@ -1246,6 +1378,11 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                             <td className="px-3 py-2 font-mono text-xs text-ink-muted">{item.code}</td>
                             <td className="px-3 py-2 font-semibold text-ink">
                               {item.name}
+                              {item.needsTracking ? (
+                                <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
+                                  Tracking
+                                </span>
+                              ) : null}
                               {item.stock < item.minStock ? (
                                 <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
                                   Stok menipis
@@ -1466,29 +1603,22 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   <button type="button" className={ghostButton} onClick={() => setScanTarget('tracking')}>
                     <Search className="h-4 w-4" /> Scan QR
                   </button>
-                  {selectedDeploymentPrintIds.size > 0 ? (
-                    <button
-                      type="button"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
-                      onClick={handlePrintDeploymentLabels}
-                    >
-                      <Printer className="h-4 w-4" /> Cetak Label ({selectedDeploymentPrintIds.size})
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    className={ghostButton}
+                    onClick={handleSyncTrackingUnits}
+                    disabled={syncingTracking}
+                    title="Buat unit tracking dari stok yang sudah ada (barang yang baru diaktifkan tracking)"
+                  >
+                    {syncingTracking ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                    Sinkronkan Unit
+                  </button>
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-line">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-surface-muted text-xs uppercase text-ink-muted">
                       <tr>
-                        <th className="px-3 py-2 w-10">
-                          <input
-                            type="checkbox"
-                            checked={deployments.length > 0 && selectedDeploymentPrintIds.size === deployments.length}
-                            onChange={toggleAllDeploymentPrint}
-                            aria-label="Pilih semua unit"
-                          />
-                        </th>
                         <th className="px-3 py-2">No. Inventory</th>
                         <th className="px-3 py-2">Barang</th>
                         <th className="px-3 py-2">Status</th>
@@ -1499,30 +1629,20 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     <tbody>
                       {deployments.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-3 py-8 text-center text-ink-muted">
-                            Belum ada unit yang ditracking. Unit akan muncul otomatis saat barang bertanda &quot;Perlu Tracking&quot; dimasukkan ke stok.
+                          <td colSpan={5} className="px-3 py-8 text-center text-ink-muted">
+                            Belum ada unit yang ditracking. Unit dibuat otomatis saat Stok Masuk barang bertanda &quot;Perlu Tracking&quot;.
+                            Untuk barang yang stoknya sudah ada, klik <span className="font-semibold text-ink">Sinkronkan Unit</span>.
                           </td>
                         </tr>
                       ) : (
                         deployments.map((d) => {
                           const color = statusColor(d.status)
-                          const checked = selectedDeploymentPrintIds.has(d.id)
                           return (
                             <tr
                               key={d.id}
-                              className={`cursor-pointer border-b border-line/70 last:border-0 hover:bg-surface-muted/60 ${
-                                checked ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
-                              }`}
+                              className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-surface-muted/60"
                               onClick={() => openDeploymentDetail(d.id)}
                             >
-                              <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleDeploymentPrint(d.id)}
-                                  className="h-4 w-4 rounded border-line text-blue-600 focus:ring-blue-500"
-                                />
-                              </td>
                               <td className="px-3 py-2 font-mono text-xs font-semibold text-ink">{d.inventoryNo || '-'}</td>
                               <td className="px-3 py-2 text-ink">{d.itemName ?? '-'}</td>
                               <td className="px-3 py-2">
@@ -2047,9 +2167,19 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
                     <ClipboardList className="h-4 w-4 text-blue-500" /> Rekap Stok Barang
                   </h3>
-                  <button type="button" className={ghostButton} onClick={() => window.print()}>
-                    <Printer className="h-4 w-4" /> Cetak
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button type="button" className={ghostButton} onClick={() => window.print()}>
+                      <Printer className="h-4 w-4" /> Cetak
+                    </button>
+                    <button
+                      type="button"
+                      className={ghostButton}
+                      onClick={exportRekapStokPdf}
+                      disabled={items.length === 0}
+                    >
+                      <FileDown className="h-4 w-4" /> Export PDF
+                    </button>
+                  </div>
                 </div>
 
                 {lowStockItems.length > 0 ? (
@@ -2121,9 +2251,14 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                       <ClipboardList className="h-4 w-4 text-blue-500" /> Laporan Stok per Item
                     </h3>
                     {reportItem ? (
-                      <button type="button" className={ghostButton} onClick={() => window.print()}>
-                        <Printer className="h-4 w-4" /> Cetak
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button type="button" className={ghostButton} onClick={() => window.print()}>
+                          <Printer className="h-4 w-4" /> Cetak
+                        </button>
+                        <button type="button" className={ghostButton} onClick={exportLaporanItemPdf}>
+                          <FileDown className="h-4 w-4" /> Export PDF
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                   <div className="mb-3 max-w-sm">

@@ -39,8 +39,12 @@ export async function GET(request: Request) {
     const search = params.get('search')?.trim() || ''
     const itemIdParam = Number(params.get('itemId'))
     const hasItemFilter = Number.isInteger(itemIdParam) && itemIdParam > 0
+    const limitParam = Number(params.get('limit'))
+    // Batas tampil default 500; bisa dinaikkan (maks 5000) untuk keperluan cetak massal.
+    const limit = Number.isInteger(limitParam) && limitParam > 0 ? Math.min(limitParam, 5000) : 500
 
-    const conditions: string[] = ['1=1']
+    // Hanya tampilkan unit milik barang yang masih bertanda "Perlu Tracking".
+    const conditions: string[] = ['i."needsTracking" = true']
     const conditionParams: unknown[] = []
 
     if (status) {
@@ -67,7 +71,7 @@ export async function GET(request: Request) {
       JOIN "inventory_items" i ON i."id" = d."itemId"
       WHERE ${whereClause}
       ORDER BY d."updatedAt" DESC, d."id" DESC
-      LIMIT 500
+      LIMIT ${limit}
     `, ...conditionParams)
 
     return NextResponse.json(

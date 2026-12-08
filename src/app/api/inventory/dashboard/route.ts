@@ -246,11 +246,13 @@ export async function GET(request: Request) {
       count: statusMap[status],
     }))
 
-    // Tracking per-unit: jumlah deployment per status.
+    // Tracking per-unit: jumlah deployment per status (hanya barang bertanda tracking).
     const deploymentStatusRows = await prisma.$queryRaw<DeploymentStatusRow[]>`
-      SELECT "status", COUNT(*)::int AS count
-      FROM "inventory_deployments"
-      GROUP BY "status"
+      SELECT d."status", COUNT(*)::int AS count
+      FROM "inventory_deployments" d
+      JOIN "inventory_items" i ON i."id" = d."itemId"
+      WHERE i."needsTracking" = true
+      GROUP BY d."status"
       ORDER BY count DESC
     `
     const DEPLOYMENT_STATUS_ORDER = [

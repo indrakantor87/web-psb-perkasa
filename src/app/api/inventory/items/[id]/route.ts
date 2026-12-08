@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { guardInventory, inventoryErrorResponse } from '@/lib/inventory-api'
 import { parseInventoryItemInput } from '@/lib/inventory'
+import { syncTrackingUnitsForItem } from '@/lib/inventory-deployments'
 
 export const runtime = 'nodejs'
 
@@ -32,6 +33,12 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Kode barang sudah digunakan.' }, { status: 409 })
     }
 
+    // Cek status tracking sebelumnya untuk deteksi pengaktifan tracking.
+    const beforeRows = await prisma.$queryRaw<Array<{ needsTracking: boolean }>>`
+      SELECT "needsTracking" FROM "inventory_items" WHERE "id" = ${itemId} LIMIT 1
+    `
+    const wasTracking = Boolean(beforeRows[0]?.needsTracking)
+
     const updated = await prisma.$queryRaw<Array<{ id: number }>>`
       UPDATE "inventory_items"
       SET "code" = ${payload.code}, "name" = ${payload.name}, "unit" = ${payload.unit},
@@ -50,7 +57,15 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: 'Barang tidak ditemukan.' }, { status: 404 })
     }
 
-    return NextResponse.json({ id: itemId, ...payload })
+    // Saat barang baru diaktifkan "Perlu Tracking", lengkapi unit dari stok yang sudah ada.
+    // Saat dinonaktifkan, unit cukup disembunyikan dari menu Tracking (difilter di GET deployments).
+    let createdUnits = 0
+    if (!wasTracking && payload.needsTracking) {
+      const sync = await syncTrackingUnitsForItem(itemId)
+      createdUnits = sync.created
+    }
+
+    return NextResponse.json({ id: itemId, ...payload, createdUnits })
   } catch (error) {
     return inventoryErrorResponse(error, 'Gagal memperbarui barang.')
   }

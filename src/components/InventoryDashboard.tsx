@@ -286,9 +286,9 @@ export function InventoryDashboard() {
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Line type="monotone" dataKey="in" name="Barang Masuk" stroke="#2563eb" strokeWidth={2.5} dot={false} />
-                <Line type="monotone" dataKey="out" name="Barang Keluar" stroke="#10b981" strokeWidth={2.5} dot={false} />
-                <Line type="monotone" dataKey="balance" name="Saldo Stok" stroke="#f59e0b" strokeWidth={2.5} dot={false} />
+                <Line type="linear" dataKey="in" name="Barang Masuk" stroke="#2563eb" strokeWidth={2.5} dot={{ r: 3.5, strokeWidth: 0, fill: '#2563eb' }} activeDot={{ r: 5 }} />
+                <Line type="linear" dataKey="out" name="Barang Keluar" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3.5, strokeWidth: 0, fill: '#10b981' }} activeDot={{ r: 5 }} />
+                <Line type="linear" dataKey="balance" name="Saldo Stok" stroke="#f59e0b" strokeWidth={2.5} dot={{ r: 3.5, strokeWidth: 0, fill: '#f59e0b' }} activeDot={{ r: 5 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
