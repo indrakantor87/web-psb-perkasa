@@ -37,6 +37,50 @@ export type InventoryItemInput = {
   purchaseDate: string | null
   issueDate: string | null
   price: number | null
+  needsTracking: boolean
+}
+
+/** Status tracking per-unit barang yang ditempatkan di lapangan. */
+export const INVENTORY_DEPLOYMENT_STATUSES = [
+  'GUDANG',
+  'SIAP_KELUAR',
+  'DALAM_PERJALANAN',
+  'TERPASANG',
+  'DALAM_PERBAIKAN',
+  'DIPINJAM',
+  'HILANG_RUSAK',
+] as const
+export type InventoryDeploymentStatus = (typeof INVENTORY_DEPLOYMENT_STATUSES)[number]
+
+export const INVENTORY_DEPLOYMENT_STATUS_LABELS: Record<InventoryDeploymentStatus, string> = {
+  GUDANG: 'Di Gudang',
+  SIAP_KELUAR: 'Siap Keluar',
+  DALAM_PERJALANAN: 'Dalam Perjalanan',
+  TERPASANG: 'Terpasang / Digunakan',
+  DALAM_PERBAIKAN: 'Dalam Perbaikan',
+  DIPINJAM: 'Dipinjam',
+  HILANG_RUSAK: 'Hilang / Rusak',
+}
+
+export type InventoryDeploymentInput = {
+  itemId: number
+  inventoryNo: string
+  status: InventoryDeploymentStatus
+  currentHolder: string
+  currentLocation: string
+  latitude: number | null
+  longitude: number | null
+  deployedToRef: string
+  notes: string
+}
+
+export type InventoryDeploymentStatusUpdate = {
+  status: InventoryDeploymentStatus
+  holder: string
+  location: string
+  latitude: number | null
+  longitude: number | null
+  note: string
 }
 /** Pola No. Inventory per jenis barang (mis. Modem → MDM-{0000}). */
 export type InventoryNumberFormatInput = {
@@ -52,6 +96,8 @@ export type InventoryMovementInput = {
   code: string
   partyName: string
   note: string
+  // Daftar No. Inventory spesifik untuk Stok Keluar barang tracking (opsional).
+  inventoryNos?: string[]
 }
 export type InventoryRequestInput = {
   itemId: number
@@ -67,6 +113,10 @@ export function isInventoryMovementType(value: unknown): value is InventoryMovem
 
 export function isInventoryRequestStatus(value: unknown): value is InventoryRequestStatus {
   return (INVENTORY_REQUEST_STATUSES as readonly string[]).includes(String(value ?? '').trim().toUpperCase())
+}
+
+export function isInventoryDeploymentStatus(value: unknown): value is InventoryDeploymentStatus {
+  return (INVENTORY_DEPLOYMENT_STATUSES as readonly string[]).includes(String(value ?? '').trim().toUpperCase())
 }
 
 function toPositiveInt(value: unknown): number | null {
@@ -197,8 +247,9 @@ export function parseInventoryItemInput(input: unknown): InventoryItemInput | nu
   const purchaseDate = parseOptionalDate(value.purchaseDate)
   const issueDate = parseOptionalDate(value.issueDate)
   const price = parseOptionalPrice(value.price)
+  const needsTracking = value.needsTracking === true || value.needsTracking === 'true' || value.needsTracking === 1 || value.needsTracking === '1'
 
-  return { code, name, unit: unitRaw, categoryId, minStock, notes, pic, location, condition, purchaseDate, issueDate, price }
+  return { code, name, unit: unitRaw, categoryId, minStock, notes, pic, location, condition, purchaseDate, issueDate, price, needsTracking }
 }
 
 export function parseInventoryMovementInput(input: unknown): InventoryMovementInput | null {
@@ -226,7 +277,18 @@ export function parseInventoryMovementInput(input: unknown): InventoryMovementIn
   const note = String(value.note ?? '')
   if (note.length > 500) return null
 
-  return { itemId, type, quantity, date, code, partyName, note }
+  // Daftar No. Inventory untuk Stok Keluar barang tracking (opsional).
+  let inventoryNos: string[] | undefined
+  if (Array.isArray(value.inventoryNos)) {
+    inventoryNos = value.inventoryNos
+      .map((v) => String(v ?? '').trim())
+      .filter((v) => v.length > 0)
+    if (inventoryNos.length === 0) inventoryNos = undefined
+  }
+
+  const result: InventoryMovementInput = { itemId, type, quantity, date, code, partyName, note }
+  if (inventoryNos) result.inventoryNos = inventoryNos
+  return result
 }
 
 export function parseInventoryRequestInput(input: unknown): InventoryRequestInput | null {
@@ -278,4 +340,71 @@ export function normalizeInventoryRow<T extends Record<string, unknown>>(
       numberKeys.includes(key) ? Number(value ?? 0) : value,
     ])
   ) as T
+}
+
+function parseOptionalCoordinate(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  if (!Number.isFinite(num)) return null
+  return num
+}
+
+export function parseInventoryDeploymentInput(input: unknown): InventoryDeploymentInput | null {
+  if (!input || typeof input !== 'object') return null
+  const value = input as Record<string, unknown>
+
+  const itemId = Number(value.itemId)
+  if (!Number.isInteger(itemId) || itemId <= 0) return null
+
+  const inventoryNo = String(value.inventoryNo ?? '').trim()
+  if (inventoryNo.length > 80) return null
+
+  const statusRaw = String(value.status ?? '').trim().toUpperCase()
+  const status = isInventoryDeploymentStatus(statusRaw) ? statusRaw : 'GUDANG'
+
+  const currentHolder = String(value.currentHolder ?? '').trim()
+  if (currentHolder.length > 160) return null
+  const currentLocation = String(value.currentLocation ?? '').trim()
+  if (currentLocation.length > 200) return null
+
+  const latitude = parseOptionalCoordinate(value.latitude)
+  const longitude = parseOptionalCoordinate(value.longitude)
+
+  const deployedToRef = String(value.deployedToRef ?? '').trim()
+  if (deployedToRef.length > 160) return null
+  const notes = String(value.notes ?? '')
+  if (notes.length > 500) return null
+
+  return {
+    itemId,
+    inventoryNo,
+    status,
+    currentHolder,
+    currentLocation,
+    latitude,
+    longitude,
+    deployedToRef,
+    notes,
+  }
+}
+
+export function parseInventoryDeploymentStatusUpdate(input: unknown): InventoryDeploymentStatusUpdate | null {
+  if (!input || typeof input !== 'object') return null
+  const value = input as Record<string, unknown>
+
+  const statusRaw = String(value.status ?? '').trim().toUpperCase()
+  if (!isInventoryDeploymentStatus(statusRaw)) return null
+
+  const holder = String(value.holder ?? '').trim()
+  if (holder.length > 160) return null
+  const location = String(value.location ?? '').trim()
+  if (location.length > 200) return null
+
+  const latitude = parseOptionalCoordinate(value.latitude)
+  const longitude = parseOptionalCoordinate(value.longitude)
+
+  const note = String(value.note ?? '')
+  if (note.length > 500) return null
+
+  return { status: statusRaw, holder, location, latitude, longitude, note }
 }

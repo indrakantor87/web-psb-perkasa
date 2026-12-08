@@ -67,6 +67,7 @@ type InventoryItem = {
   purchaseDate: string | null
   issueDate: string | null
   price: number | null
+  needsTracking: boolean
 }
 
 type InventoryMovement = {
@@ -125,6 +126,40 @@ type DamagedItem = {
   reason: string
 }
 
+type Deployment = {
+  id: number
+  itemId: number
+  itemCode: string | null
+  itemName: string | null
+  unit: string | null
+  inventoryNo: string
+  status: string
+  statusLabel: string
+  currentHolder: string
+  currentLocation: string
+  latitude: number | null
+  longitude: number | null
+  deployedToRef: string
+  notes: string
+  createdAt: string
+  updatedAt: string
+}
+
+type DeploymentLog = {
+  id: number
+  status: string
+  statusLabel: string
+  holder: string
+  location: string
+  latitude: number | null
+  longitude: number | null
+  note: string
+  createdByName: string | null
+  createdAt: string
+}
+
+type DeploymentDetail = Deployment & { logs: DeploymentLog[] }
+
 type InventoryNumberFormat = {
   id: number
   jenis: string
@@ -133,12 +168,13 @@ type InventoryNumberFormat = {
   preview: string
 }
 
-type TabKey = 'barang' | 'kategori' | 'nomor' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
+type TabKey = 'barang' | 'kategori' | 'nomor' | 'tracking' | 'mutasi' | 'permintaan' | 'rusak' | 'laporan' | 'asset'
 
 const TAB_LABELS: Record<TabKey, string> = {
   barang: 'Master Barang',
   kategori: 'Kategori',
   nomor: 'No. Inventory',
+  tracking: 'Tracking Barang',
   mutasi: 'Stok Masuk/Keluar',
   permintaan: 'Permintaan Barang',
   rusak: 'Barang Rusak',
@@ -157,6 +193,37 @@ const dangerButton =
   'inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-rose-900/60 dark:hover:bg-rose-950/40'
 const today = jakartaDayKey(new Date())
 const formatNumber = (value: number) => new Intl.NumberFormat('id-ID').format(Number(value) || 0)
+
+const DEPLOYMENT_STATUS_ICONS: Record<string, string> = {
+  GUDANG: '📦',
+  SIAP_KELUAR: '📋',
+  DALAM_PERJALANAN: '🚚',
+  TERPASANG: '✅',
+  DALAM_PERBAIKAN: '🔧',
+  DIPINJAM: '🤝',
+  HILANG_RUSAK: '⚠️',
+}
+
+function statusColor(status: string): { dot: string; badge: string; text: string } {
+  switch (status) {
+    case 'GUDANG':
+      return { dot: 'bg-slate-400', badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200', text: 'text-slate-600' }
+    case 'SIAP_KELUAR':
+      return { dot: 'bg-blue-500', badge: 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300', text: 'text-blue-600' }
+    case 'DALAM_PERJALANAN':
+      return { dot: 'bg-amber-500', badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300', text: 'text-amber-600' }
+    case 'TERPASANG':
+      return { dot: 'bg-emerald-500', badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300', text: 'text-emerald-600' }
+    case 'DALAM_PERBAIKAN':
+      return { dot: 'bg-orange-500', badge: 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300', text: 'text-orange-600' }
+    case 'DIPINJAM':
+      return { dot: 'bg-violet-500', badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300', text: 'text-violet-600' }
+    case 'HILANG_RUSAK':
+      return { dot: 'bg-rose-500', badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300', text: 'text-rose-600' }
+    default:
+      return { dot: 'bg-slate-400', badge: 'bg-slate-100 text-slate-700', text: 'text-slate-600' }
+  }
+}
 
 /** Paginasi daftar generik untuk semua tabel/data inventory. */
 function usePagination<T>(list: T[]) {
@@ -245,12 +312,14 @@ type ItemFormState = {
   purchaseDate: string
   issueDate: string
   price: string
+  needsTracking: boolean
 }
 
 function emptyItemForm(): ItemFormState {
   return {
     id: null, code: '', name: '', unit: 'pcs', categoryId: '', minStock: '0', notes: '',
     pic: '', location: '', condition: '', purchaseDate: '', issueDate: '', price: '',
+    needsTracking: false,
   }
 }
 
@@ -275,6 +344,20 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [requests, setRequests] = useState<InventoryRequest[]>([])
   const [damaged, setDamaged] = useState<DamagedItem[]>([])
   const [numberFormats, setNumberFormats] = useState<InventoryNumberFormat[]>([])
+  const [deployments, setDeployments] = useState<Deployment[]>([])
+  const [selectedDeployment, setSelectedDeployment] = useState<DeploymentDetail | null>(null)
+  // Unit yang dipilih untuk dicetak labelnya di tab Tracking Barang.
+  const [selectedDeploymentPrintIds, setSelectedDeploymentPrintIds] = useState<Set<number>>(new Set())
+  const [trackingSearch, setTrackingSearch] = useState('')
+  const [trackingStatus, setTrackingStatus] = useState('')
+  const [statusForm, setStatusForm] = useState<{
+    status: string
+    holder: string
+    location: string
+    latitude: string
+    longitude: string
+    note: string
+  } | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -288,7 +371,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   const [itemNumberJenis, setItemNumberJenis] = useState('')
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set())
   const [qrPrintItems, setQrPrintItems] = useState<InventoryQrItem[] | null>(null)
-  const [scanTarget, setScanTarget] = useState<'movement' | 'request' | null>(null)
+  const [scanTarget, setScanTarget] = useState<'movement' | 'request' | 'tracking' | null>(null)
   const [categoryName, setCategoryName] = useState('')
   const [reportItemId, setReportItemId] = useState('')
   const [importing, setImporting] = useState(false)
@@ -327,6 +410,11 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     partyName: '',
     note: '',
   })
+  // Unit yang tersedia di gudang (status GUDANG) untuk barang tracking yang dipilih.
+  const [movementAvailableUnits, setMovementAvailableUnits] = useState<Deployment[]>([])
+  // No. Inventory yang dipilih untuk Stok Keluar barang tracking.
+  const [movementSelectedUnits, setMovementSelectedUnits] = useState<Set<string>>(new Set())
+  const [loadingAvailableUnits, setLoadingAvailableUnits] = useState(false)
   const [requestForm, setRequestForm] = useState({
     itemId: '',
     quantity: '1',
@@ -339,7 +427,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     setLoading(true)
     setError('')
     try {
-      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, damagedRes, numberFormatsRes, assetsRes] = await Promise.all([
+      const [summaryRes, categoriesRes, itemsRes, movementsRes, requestsRes, damagedRes, numberFormatsRes, assetsRes, deploymentsRes] = await Promise.all([
         fetch('/api/inventory/summary', { cache: 'no-store' }),
         fetch('/api/inventory/categories', { cache: 'no-store' }),
         fetch('/api/inventory/items', { cache: 'no-store' }),
@@ -348,8 +436,9 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         fetch('/api/inventory/damaged', { cache: 'no-store' }),
         fetch('/api/inventory/number-formats', { cache: 'no-store' }),
         fetch(`/api/inventory/assets?type=${assetType}&pop=${assetPop}&page=${assetPage}&pageSize=${assetPageSize}`, { cache: 'no-store' }),
+        fetch('/api/inventory/deployments', { cache: 'no-store' }),
       ])
-      const [summaryData, categoriesData, itemsData, movementsData, requestsData, damagedData, numberFormatsData, assetsData] = await Promise.all([
+      const [summaryData, categoriesData, itemsData, movementsData, requestsData, damagedData, numberFormatsData, assetsData, deploymentsData] = await Promise.all([
         summaryRes.json(),
         categoriesRes.json(),
         itemsRes.json(),
@@ -358,6 +447,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         damagedRes.json(),
         numberFormatsRes.json(),
         assetsRes.json(),
+        deploymentsRes.json(),
       ])
       if (!summaryRes.ok) throw new Error(summaryData.error || 'Gagal memuat ringkasan inventory.')
       if (!categoriesRes.ok) throw new Error(categoriesData.error || 'Gagal memuat kategori.')
@@ -372,6 +462,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
       setRequests(Array.isArray(requestsData) ? requestsData : [])
       setDamaged(Array.isArray(damagedData) ? damagedData : [])
       setNumberFormats(Array.isArray(numberFormatsData) ? numberFormatsData : [])
+      setDeployments(Array.isArray(deploymentsData) ? deploymentsData : [])
       setAssets(Array.isArray(assetsData.assets) ? assetsData.assets : [])
       setAssetPops(Array.isArray(assetsData.pops) ? assetsData.pops : [])
       setAssetTotals({
@@ -396,6 +487,122 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
   useEffect(() => {
     void loadAll()
   }, [loadAll])
+
+  const loadDeployments = useCallback(async () => {
+    try {
+      const params = new URLSearchParams()
+      if (trackingStatus) params.set('status', trackingStatus)
+      if (trackingSearch.trim()) params.set('search', trackingSearch.trim())
+      const res = await fetch(`/api/inventory/deployments?${params.toString()}`, { cache: 'no-store' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat tracking barang.')
+      setDeployments(Array.isArray(data) ? data : [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat tracking barang.')
+    }
+  }, [trackingStatus, trackingSearch])
+
+  const openDeploymentDetail = useCallback(async (id: number) => {
+    try {
+      const res = await fetch(`/api/inventory/deployments/${id}`, { cache: 'no-store' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat detail tracking.')
+      setSelectedDeployment(data)
+      setStatusForm({
+        status: data.status,
+        holder: data.currentHolder,
+        location: data.currentLocation,
+        latitude: data.latitude != null ? String(data.latitude) : '',
+        longitude: data.longitude != null ? String(data.longitude) : '',
+        note: '',
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat detail tracking.')
+    }
+  }, [])
+
+  const handleDeploymentStatusUpdate = async () => {
+    if (!selectedDeployment || !statusForm) return
+    setSaving(true)
+    setError('')
+    try {
+      const payload = {
+        status: statusForm.status,
+        holder: statusForm.holder,
+        location: statusForm.location,
+        latitude: statusForm.latitude ? Number(statusForm.latitude) : null,
+        longitude: statusForm.longitude ? Number(statusForm.longitude) : null,
+        note: statusForm.note,
+      }
+      await submitJson(`/api/inventory/deployments/${selectedDeployment.id}`, 'PATCH', payload)
+      flash('Status tracking berhasil diperbarui.')
+      await loadDeployments()
+      await openDeploymentDetail(selectedDeployment.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memperbarui status.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Muat ulang daftar tracking saat filter/status berubah (debounce untuk pencarian).
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadDeployments()
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [trackingSearch, trackingStatus, loadDeployments])
+
+  // Barang yang sedang dipilih di form mutasi (untuk deteksi needsTracking).
+  const selectedMovementItem = useMemo(
+    () => items.find((item) => item.id === Number(movementForm.itemId)) ?? null,
+    [items, movementForm.itemId]
+  )
+  const isTrackingMovement = Boolean(selectedMovementItem?.needsTracking)
+
+  // Muat unit yang tersedia (status GUDANG) saat barang tracking dipilih untuk Stok Keluar.
+  useEffect(() => {
+    if (!isTrackingMovement || movementForm.type !== 'OUT') {
+      setMovementAvailableUnits([])
+      setMovementSelectedUnits(new Set())
+      return
+    }
+    let cancelled = false
+    setLoadingAvailableUnits(true)
+    fetch(`/api/inventory/deployments?itemId=${movementForm.itemId}&status=GUDANG`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return
+        setMovementAvailableUnits(Array.isArray(data) ? data : [])
+        setMovementSelectedUnits(new Set())
+      })
+      .catch(() => {
+        if (!cancelled) setMovementAvailableUnits([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAvailableUnits(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isTrackingMovement, movementForm.itemId, movementForm.type])
+
+  const toggleMovementUnit = (inventoryNo: string) => {
+    setMovementSelectedUnits((prev) => {
+      const next = new Set(prev)
+      if (next.has(inventoryNo)) next.delete(inventoryNo)
+      else next.add(inventoryNo)
+      return next
+    })
+  }
+
+  const toggleAllMovementUnits = () => {
+    if (movementSelectedUnits.size === movementAvailableUnits.length) {
+      setMovementSelectedUnits(new Set())
+    } else {
+      setMovementSelectedUnits(new Set(movementAvailableUnits.map((u) => u.inventoryNo)))
+    }
+  }
 
   const flash = (message: string) => {
     setNotice(message)
@@ -485,6 +692,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         purchaseDate: itemForm.purchaseDate || null,
         issueDate: itemForm.issueDate || null,
         price: itemForm.price ? Number(itemForm.price) : null,
+        needsTracking: itemForm.needsTracking,
       }
       if (itemForm.id) {
         await submitJson(`/api/inventory/items/${itemForm.id}`, 'PATCH', payload)
@@ -644,9 +852,50 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     setQrPrintItems(selected)
   }
 
+  // Cetak label per-unit untuk deployment yang dipilih di tab Tracking Barang.
+  const handlePrintDeploymentLabels = () => {
+    const selected = deployments
+      .filter((d) => selectedDeploymentPrintIds.has(d.id))
+      .map((d) => ({ code: d.inventoryNo, name: d.itemName ?? '' }))
+    if (selected.length === 0) {
+      setError('Pilih minimal satu unit untuk dicetak labelnya.')
+      return
+    }
+    setSelectedDeploymentPrintIds(new Set())
+    setQrPrintItems(selected)
+  }
+
+  const toggleDeploymentPrint = (id: number) => {
+    setSelectedDeploymentPrintIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAllDeploymentPrint = () => {
+    if (selectedDeploymentPrintIds.size === deployments.length) {
+      setSelectedDeploymentPrintIds(new Set())
+    } else {
+      setSelectedDeploymentPrintIds(new Set(deployments.map((d) => d.id)))
+    }
+  }
+
   const handleScanResult = (code: string) => {
     const trimmed = code.trim()
     setScanTarget(null)
+    if (scanTarget === 'tracking') {
+      const matched = deployments.find((d) => d.inventoryNo.trim().toLowerCase() === trimmed.toLowerCase())
+      if (matched) {
+        openDeploymentDetail(matched.id)
+        flash(`Unit ditemukan: ${matched.inventoryNo}`)
+      } else {
+        setTrackingSearch(trimmed)
+        setError(`Unit dengan nomor "${trimmed}" tidak ditemukan dalam daftar tracking.`)
+      }
+      return
+    }
     const matched = items.find((item) => item.code.trim().toLowerCase() === trimmed.toLowerCase())
     if (!matched) {
       setError(`Barang dengan kode "${trimmed}" tidak ditemukan.`)
@@ -685,7 +934,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
     setSaving(true)
     setError('')
     try {
-      await submitJson('/api/inventory/movements', 'POST', {
+      const payload: Record<string, unknown> = {
         itemId: Number(movementForm.itemId),
         type: movementForm.type,
         quantity: Number(movementForm.quantity) || 0,
@@ -693,8 +942,14 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
         code: movementForm.code,
         partyName: movementForm.partyName,
         note: movementForm.note,
-      })
+      }
+      // Untuk Stok Keluar barang tracking, kirim daftar No. Inventory yang dipilih.
+      if (isTrackingMovement && movementForm.type === 'OUT') {
+        payload.inventoryNos = Array.from(movementSelectedUnits)
+      }
+      await submitJson('/api/inventory/movements', 'POST', payload)
       setMovementForm({ itemId: '', type: 'IN', quantity: '1', date: today, code: '', partyName: '', note: '' })
+      setMovementSelectedUnits(new Set())
       flash('Mutasi stok berhasil dicatat.')
       await loadAll()
     } catch (err) {
@@ -1027,6 +1282,7 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                                       purchaseDate: item.purchaseDate ?? '',
                                       issueDate: item.issueDate ?? '',
                                       price: item.price != null ? String(item.price) : '',
+                                      needsTracking: item.needsTracking ?? false,
                                     })
                                   }
                                 >
@@ -1180,6 +1436,112 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
               </div>
             ) : null}
 
+            {tab === 'tracking' ? (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:flex-row sm:items-center">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                    <input
+                      type="text"
+                      placeholder="Cari nomor inventory / pemegang / nama barang..."
+                      value={trackingSearch}
+                      onChange={(e) => setTrackingSearch(e.target.value)}
+                      className={`${inputClass} pl-9`}
+                    />
+                  </div>
+                  <select
+                    value={trackingStatus}
+                    onChange={(e) => setTrackingStatus(e.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="">Semua Status</option>
+                    <option value="GUDANG">Di Gudang</option>
+                    <option value="SIAP_KELUAR">Siap Keluar</option>
+                    <option value="DALAM_PERJALANAN">Dalam Perjalanan</option>
+                    <option value="TERPASANG">Terpasang / Digunakan</option>
+                    <option value="DALAM_PERBAIKAN">Dalam Perbaikan</option>
+                    <option value="DIPINJAM">Dipinjam</option>
+                    <option value="HILANG_RUSAK">Hilang / Rusak</option>
+                  </select>
+                  <button type="button" className={ghostButton} onClick={() => setScanTarget('tracking')}>
+                    <Search className="h-4 w-4" /> Scan QR
+                  </button>
+                  {selectedDeploymentPrintIds.size > 0 ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+                      onClick={handlePrintDeploymentLabels}
+                    >
+                      <Printer className="h-4 w-4" /> Cetak Label ({selectedDeploymentPrintIds.size})
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-line">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-surface-muted text-xs uppercase text-ink-muted">
+                      <tr>
+                        <th className="px-3 py-2 w-10">
+                          <input
+                            type="checkbox"
+                            checked={deployments.length > 0 && selectedDeploymentPrintIds.size === deployments.length}
+                            onChange={toggleAllDeploymentPrint}
+                            aria-label="Pilih semua unit"
+                          />
+                        </th>
+                        <th className="px-3 py-2">No. Inventory</th>
+                        <th className="px-3 py-2">Barang</th>
+                        <th className="px-3 py-2">Status</th>
+                        <th className="px-3 py-2">Pemegang</th>
+                        <th className="px-3 py-2">Diperbarui</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {deployments.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-8 text-center text-ink-muted">
+                            Belum ada unit yang ditracking. Unit akan muncul otomatis saat barang bertanda &quot;Perlu Tracking&quot; dimasukkan ke stok.
+                          </td>
+                        </tr>
+                      ) : (
+                        deployments.map((d) => {
+                          const color = statusColor(d.status)
+                          const checked = selectedDeploymentPrintIds.has(d.id)
+                          return (
+                            <tr
+                              key={d.id}
+                              className={`cursor-pointer border-b border-line/70 last:border-0 hover:bg-surface-muted/60 ${
+                                checked ? 'bg-blue-50/50 dark:bg-blue-950/20' : ''
+                              }`}
+                              onClick={() => openDeploymentDetail(d.id)}
+                            >
+                              <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleDeploymentPrint(d.id)}
+                                  className="h-4 w-4 rounded border-line text-blue-600 focus:ring-blue-500"
+                                />
+                              </td>
+                              <td className="px-3 py-2 font-mono text-xs font-semibold text-ink">{d.inventoryNo || '-'}</td>
+                              <td className="px-3 py-2 text-ink">{d.itemName ?? '-'}</td>
+                              <td className="px-3 py-2">
+                                <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${color.badge}`}>
+                                  {d.statusLabel}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2 text-ink-muted">{d.currentHolder || '-'}</td>
+                              <td className="px-3 py-2 text-xs text-ink-muted">{d.updatedAt}</td>
+                            </tr>
+                          )
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
             {tab === 'mutasi' ? (
               <div className="space-y-4">
                 <div className="grid gap-3 rounded-xl border border-line bg-surface-muted p-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1221,13 +1583,20 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                   </div>
                   <div>
                     <label className={labelClass}>Jumlah</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={movementForm.quantity}
-                      onChange={(event) => setMovementForm({ ...movementForm, quantity: event.target.value })}
-                      className={inputClass}
-                    />
+                    {isTrackingMovement && movementForm.type === 'OUT' ? (
+                      <div className={`${inputClass} flex items-center justify-between`}>
+                        <span className="font-semibold">{movementSelectedUnits.size}</span>
+                        <span className="text-xs text-ink-muted">unit dipilih</span>
+                      </div>
+                    ) : (
+                      <input
+                        type="number"
+                        min={1}
+                        value={movementForm.quantity}
+                        onChange={(event) => setMovementForm({ ...movementForm, quantity: event.target.value })}
+                        className={inputClass}
+                      />
+                    )}
                   </div>
                   <div>
                     <label className={labelClass}>Kode</label>
@@ -1271,6 +1640,92 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                     </button>
                   </div>
                 </div>
+
+                {/* Preview No. Inventory untuk Stok Masuk barang tracking */}
+                {isTrackingMovement && movementForm.type === 'IN' && selectedMovementItem ? (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 dark:border-blue-900/50 dark:bg-blue-950/20">
+                    <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-blue-700 dark:text-blue-300">
+                      <Package className="h-4 w-4" />
+                      Akan dibuat {Number(movementForm.quantity) || 0} nomor inventory otomatis
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Array.from({ length: Math.min(Number(movementForm.quantity) || 0, 20) }).map((_, i) => {
+                        const existingCount = deployments.filter((d) => d.itemId === selectedMovementItem.id).length
+                        const seq = existingCount + i + 1
+                        return (
+                          <span key={i} className="rounded-md border border-blue-200 bg-white px-2 py-0.5 font-mono text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                            {selectedMovementItem.code}-{String(seq).padStart(4, '0')}
+                          </span>
+                        )
+                      })}
+                      {(Number(movementForm.quantity) || 0) > 20 ? (
+                        <span className="px-2 py-0.5 text-xs text-blue-600 dark:text-blue-400">
+                          +{(Number(movementForm.quantity) || 0) - 20} lagi...
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-2 text-xs text-blue-600/70 dark:text-blue-400/70">
+                      Nomor final ditentukan server berdasarkan jumlah unit yang sudah ada.
+                    </p>
+                  </div>
+                ) : null}
+
+                {/* Daftar unit untuk Stok Keluar barang tracking */}
+                {isTrackingMovement && movementForm.type === 'OUT' ? (
+                  <div className="rounded-xl border border-line bg-surface-muted/50 p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                        <Package className="h-4 w-4" />
+                        Pilih unit yang akan dikeluarkan
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
+                          {movementSelectedUnits.size}/{movementAvailableUnits.length}
+                        </span>
+                      </div>
+                      {movementAvailableUnits.length > 0 ? (
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400"
+                          onClick={toggleAllMovementUnits}
+                        >
+                          {movementSelectedUnits.size === movementAvailableUnits.length ? 'Batalkan semua' : 'Pilih semua'}
+                        </button>
+                      ) : null}
+                    </div>
+                    {loadingAvailableUnits ? (
+                      <div className="flex items-center gap-2 py-4 text-sm text-ink-muted">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Memuat daftar unit...
+                      </div>
+                    ) : movementAvailableUnits.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-sm text-ink-muted">
+                        Tidak ada unit tersedia di gudang. Lakukan Stok Masuk terlebih dahulu untuk membuat unit.
+                      </div>
+                    ) : (
+                      <div className="grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+                        {movementAvailableUnits.map((unit) => {
+                          const checked = movementSelectedUnits.has(unit.inventoryNo)
+                          return (
+                            <label
+                              key={unit.id}
+                              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                                checked
+                                  ? 'border-blue-400 bg-blue-50 dark:border-blue-700 dark:bg-blue-950/40'
+                                  : 'border-line bg-surface hover:bg-surface-muted'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleMovementUnit(unit.inventoryNo)}
+                                className="h-3.5 w-3.5 rounded border-line text-blue-600 focus:ring-blue-500"
+                              />
+                              <span className="font-mono font-semibold text-ink">{unit.inventoryNo}</span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
 
                 {movements.length >= INVENTORY_LIST_LIMIT ? (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
@@ -2155,6 +2610,16 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
                 />
               </div>
             </div>
+            <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface-muted/40 p-3">
+              <input
+                type="checkbox"
+                checked={itemForm.needsTracking}
+                onChange={(event) => setItemForm({ ...itemForm, needsTracking: event.target.checked })}
+                className="h-4 w-4 rounded border-line text-blue-600 focus:ring-blue-500"
+              />
+              <span className="text-sm font-semibold text-ink">Perlu Tracking per-unit</span>
+              <span className="text-xs text-ink-muted">(saat barang keluar, otomatis dibuat nomor & riwayat tracking)</span>
+            </label>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className={ghostButton} onClick={() => setItemForm(null)} disabled={saving}>
                 Batal
@@ -2298,6 +2763,189 @@ export function InventoryView({ currentUserName = '' }: { currentUserName?: stri
 
       {qrPrintItems ? (
         <InventoryQrLabelPrint items={qrPrintItems} onClose={() => setQrPrintItems(null)} />
+      ) : null}
+
+      {selectedDeployment ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="mt-6 w-full max-w-2xl rounded-2xl border border-line bg-surface p-5 shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">{DEPLOYMENT_STATUS_ICONS[selectedDeployment.status] ?? '📦'}</span>
+                  <h2 className="text-lg font-bold text-ink">{selectedDeployment.inventoryNo || 'Unit'}</h2>
+                </div>
+                <p className="text-sm text-ink-muted">{selectedDeployment.itemName ?? '-'}</p>
+              </div>
+              <button type="button" onClick={() => setSelectedDeployment(null)} className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusColor(selectedDeployment.status).badge}`}>
+                {selectedDeployment.statusLabel}
+              </span>
+              <span className="text-xs text-ink-muted">Diperbarui {selectedDeployment.updatedAt}</span>
+            </div>
+
+            <div className="mb-5 grid gap-3 rounded-xl border border-line bg-surface-muted/40 p-3 sm:grid-cols-2">
+              <div>
+                <div className="text-[11px] font-semibold uppercase text-ink-muted">Pemegang</div>
+                <div className="text-sm font-medium text-ink">{selectedDeployment.currentHolder || '-'}</div>
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase text-ink-muted">Lokasi</div>
+                <div className="text-sm font-medium text-ink">{selectedDeployment.currentLocation || '-'}</div>
+              </div>
+              {selectedDeployment.deployedToRef ? (
+                <div>
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">Ref Pemasangan</div>
+                  <div className="text-sm font-medium text-ink">{selectedDeployment.deployedToRef}</div>
+                </div>
+              ) : null}
+              {selectedDeployment.notes ? (
+                <div className="sm:col-span-2">
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">Catatan</div>
+                  <div className="text-sm text-ink">{selectedDeployment.notes}</div>
+                </div>
+              ) : null}
+            </div>
+
+            {selectedDeployment.latitude != null && selectedDeployment.longitude != null ? (
+              <div className="mb-5">
+                <div className="mb-2 text-xs font-semibold text-ink-muted">Lokasi Pemasangan</div>
+                <a
+                  href={`https://www.google.com/maps?q=${selectedDeployment.latitude},${selectedDeployment.longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block h-48 w-full overflow-hidden rounded-xl border border-line"
+                >
+                  <img
+                    src={`https://staticmap.openstreetmap.de/staticmap.php?center=${selectedDeployment.latitude},${selectedDeployment.longitude}&zoom=15&size=600x200&markers=${selectedDeployment.latitude},${selectedDeployment.longitude},red-pushpin`}
+                    alt="Peta lokasi"
+                    className="h-full w-full object-cover"
+                    onError={(e) => {
+                      ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                    }}
+                  />
+                </a>
+                <p className="mt-1 text-[11px] text-ink-muted">
+                  {selectedDeployment.latitude}, {selectedDeployment.longitude} — klik untuk buka di Google Maps
+                </p>
+              </div>
+            ) : null}
+
+            <div className="mb-5">
+              <h3 className="mb-3 text-sm font-bold text-ink">Riwayat Pergerakan</h3>
+              <div className="relative space-y-3 border-l-2 border-line pl-4">
+                {selectedDeployment.logs.length === 0 ? (
+                  <p className="text-sm text-ink-muted">Belum ada riwayat.</p>
+                ) : (
+                  selectedDeployment.logs.map((log) => {
+                    const color = statusColor(log.status)
+                    return (
+                      <div key={log.id} className="relative">
+                        <span className={`absolute -left-[21px] top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-4 ring-surface ${color.dot}`} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm">{DEPLOYMENT_STATUS_ICONS[log.status] ?? '📦'}</span>
+                          <span className={`text-sm font-semibold ${color.text}`}>{log.statusLabel}</span>
+                          <span className="text-xs text-ink-muted">{log.createdAt}</span>
+                        </div>
+                        <div className="mt-0.5 text-xs text-ink-muted">
+                          {log.holder ? `Pemegang: ${log.holder}` : ''}
+                          {log.location ? ` • ${log.location}` : ''}
+                        </div>
+                        {log.note ? <div className="mt-0.5 text-sm text-ink">{log.note}</div> : null}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+
+            {statusForm ? (
+              <div className="rounded-xl border border-line bg-surface-muted/40 p-4">
+                <h3 className="mb-3 text-sm font-bold text-ink">Perbarui Status</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>Status</label>
+                    <select
+                      value={statusForm.status}
+                      onChange={(e) => setStatusForm({ ...statusForm, status: e.target.value })}
+                      className={inputClass}
+                    >
+                      <option value="GUDANG">Di Gudang</option>
+                      <option value="SIAP_KELUAR">Siap Keluar</option>
+                      <option value="DALAM_PERJALANAN">Dalam Perjalanan</option>
+                      <option value="TERPASANG">Terpasang / Digunakan</option>
+                      <option value="DALAM_PERBAIKAN">Dalam Perbaikan</option>
+                      <option value="DIPINJAM">Dipinjam</option>
+                      <option value="HILANG_RUSAK">Hilang / Rusak</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Pemegang</label>
+                    <input
+                      type="text"
+                      value={statusForm.holder}
+                      onChange={(e) => setStatusForm({ ...statusForm, holder: e.target.value })}
+                      placeholder="Nama orang/team yang memegang"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Lokasi</label>
+                    <input
+                      type="text"
+                      value={statusForm.location}
+                      onChange={(e) => setStatusForm({ ...statusForm, location: e.target.value })}
+                      placeholder="Nama area / site"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Latitude (opsional)</label>
+                    <input
+                      type="text"
+                      value={statusForm.latitude}
+                      onChange={(e) => setStatusForm({ ...statusForm, latitude: e.target.value })}
+                      placeholder="-6.2000"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Longitude (opsional)</label>
+                    <input
+                      type="text"
+                      value={statusForm.longitude}
+                      onChange={(e) => setStatusForm({ ...statusForm, longitude: e.target.value })}
+                      placeholder="106.8166"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Catatan</label>
+                    <input
+                      type="text"
+                      value={statusForm.note}
+                      onChange={(e) => setStatusForm({ ...statusForm, note: e.target.value })}
+                      placeholder="Keterangan perubahan status"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div className="mt-4 flex justify-end gap-2">
+                  <button type="button" className={ghostButton} onClick={() => setSelectedDeployment(null)}>
+                    Tutup
+                  </button>
+                  <button type="button" className={primaryButton} onClick={handleDeploymentStatusUpdate} disabled={saving}>
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Simpan Perubahan
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
       {scanTarget ? (

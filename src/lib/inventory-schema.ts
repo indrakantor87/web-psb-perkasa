@@ -42,6 +42,8 @@ async function ensureInventorySchema() {
   await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "purchaseDate" DATE;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "issueDate" DATE;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "price" BIGINT;`)
+  // Tanda apakah barang perlu tracking per-unit (mis. modem, tiang, ODP).
+  await prisma.$executeRawUnsafe(`ALTER TABLE "inventory_items" ADD COLUMN IF NOT EXISTS "needsTracking" BOOLEAN NOT NULL DEFAULT FALSE;`)
 
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS "inventory_items_categoryId_idx" ON "inventory_items"("categoryId");
@@ -145,6 +147,57 @@ async function ensureInventorySchema() {
   await prisma.$executeRawUnsafe(`
     CREATE UNIQUE INDEX IF NOT EXISTS "inventory_number_formats_jenis_unique"
     ON "inventory_number_formats"(LOWER("jenis"));
+  `)
+
+  // Tracking per-unit barang yang ditempatkan di lapangan (modem, tiang, ODP, dst).
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_deployments" (
+      "id" SERIAL PRIMARY KEY,
+      "itemId" INTEGER NOT NULL REFERENCES "inventory_items"("id") ON DELETE CASCADE,
+      "inventoryNo" TEXT NOT NULL DEFAULT '',
+      "status" TEXT NOT NULL DEFAULT 'GUDANG',
+      "currentHolder" TEXT NOT NULL DEFAULT '',
+      "currentLocation" TEXT NOT NULL DEFAULT '',
+      "latitude" DOUBLE PRECISION,
+      "longitude" DOUBLE PRECISION,
+      "deployedToRef" TEXT NOT NULL DEFAULT '',
+      "notes" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE UNIQUE INDEX IF NOT EXISTS "inventory_deployments_inventoryNo_unique"
+    ON "inventory_deployments"(LOWER("inventoryNo"))
+    WHERE "inventoryNo" <> '';
+  `)
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_deployments_itemId_idx" ON "inventory_deployments"("itemId");
+  `)
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_deployments_status_idx" ON "inventory_deployments"("status");
+  `)
+
+  // Riwayat perubahan status/lokasi deployment (untuk timeline visual).
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "inventory_deployment_logs" (
+      "id" SERIAL PRIMARY KEY,
+      "deploymentId" INTEGER NOT NULL REFERENCES "inventory_deployments"("id") ON DELETE CASCADE,
+      "status" TEXT NOT NULL,
+      "holder" TEXT NOT NULL DEFAULT '',
+      "location" TEXT NOT NULL DEFAULT '',
+      "latitude" DOUBLE PRECISION,
+      "longitude" DOUBLE PRECISION,
+      "note" TEXT NOT NULL DEFAULT '',
+      "createdByName" TEXT,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+
+  await prisma.$executeRawUnsafe(`
+    CREATE INDEX IF NOT EXISTS "inventory_deployment_logs_deploymentId_idx"
+    ON "inventory_deployment_logs"("deploymentId");
   `)
 }
 

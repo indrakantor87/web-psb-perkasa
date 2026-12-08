@@ -71,6 +71,8 @@ type DashboardData = {
     createdAt: string
   }>
   assetStatus: Array<{ status: 'Terkendali' | 'Dalam Perbaikan' | 'Hilang/Rusak'; count: number }>
+  tracking: Array<{ status: string; count: number }>
+  trackingTotal: number
 }
 
 const RANGE_OPTIONS: { label: string; value: Range }[] = [
@@ -80,6 +82,16 @@ const RANGE_OPTIONS: { label: string; value: Range }[] = [
 ]
 
 const CATEGORY_COLORS = ['#2563eb', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16']
+
+const TRACKING_STATUS_META: Record<string, { label: string; bg: string }> = {
+  GUDANG: { label: 'Di Gudang', bg: 'bg-slate-400' },
+  SIAP_KELUAR: { label: 'Siap Keluar', bg: 'bg-cyan-500' },
+  DALAM_PERJALANAN: { label: 'Dalam Perjalanan', bg: 'bg-amber-500' },
+  TERPASANG: { label: 'Terpasang', bg: 'bg-emerald-500' },
+  DALAM_PERBAIKAN: { label: 'Dalam Perbaikan', bg: 'bg-blue-500' },
+  DIPINJAM: { label: 'Dipinjam', bg: 'bg-violet-500' },
+  HILANG_RUSAK: { label: 'Hilang / Rusak', bg: 'bg-rose-500' },
+}
 
 function formatNumber(value: number) {
   return value.toLocaleString('id-ID')
@@ -460,6 +472,52 @@ export function InventoryDashboard() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Tracking Barang */}
+      <div className="rounded-2xl border border-line bg-surface p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-bold text-ink">Tracking Barang</h2>
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+              {formatNumber(data.trackingTotal)} unit
+            </span>
+          </div>
+          <span className="text-xs text-ink-muted">Distribusi status per-unit</span>
+        </div>
+
+        {data.trackingTotal === 0 ? (
+          <div className="rounded-xl border border-dashed border-line px-3 py-8 text-center text-sm text-ink-muted">
+            Belum ada unit yang ditracking. Centang &quot;Perlu Tracking per-unit&quot; pada Master Barang,
+            lalu lakukan Stok Masuk untuk membuat unit.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
+            {data.tracking.map((s) => {
+              const meta = TRACKING_STATUS_META[s.status] ?? { label: s.status, bg: 'bg-slate-400' }
+              const percent = data.trackingTotal > 0 ? (s.count / data.trackingTotal) * 100 : 0
+              return (
+                <div
+                  key={s.status}
+                  className="rounded-xl border border-line bg-surface-muted/40 p-3"
+                >
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <span className={`h-2.5 w-2.5 rounded-full ${meta.bg}`} />
+                    <span className="text-xs font-medium text-ink-muted">{meta.label}</span>
+                  </div>
+                  <div className="text-2xl font-bold text-ink">{formatNumber(s.count)}</div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-line">
+                    <div
+                      className={`h-full rounded-full ${meta.bg}`}
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                  <div className="mt-1 text-[11px] text-ink-muted">{formatPercent(percent)}</div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {/* Info + peringatan + export */}

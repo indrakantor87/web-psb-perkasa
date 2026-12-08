@@ -41,6 +41,7 @@ type ActivityRow = {
   unit: string | null
 }
 type ConditionRow = { condition: string | null; count: number }
+type DeploymentStatusRow = { status: string; count: number }
 
 const KPI_NUMBER_KEYS = [
   'totalStock',
@@ -245,6 +246,29 @@ export async function GET(request: Request) {
       count: statusMap[status],
     }))
 
+    // Tracking per-unit: jumlah deployment per status.
+    const deploymentStatusRows = await prisma.$queryRaw<DeploymentStatusRow[]>`
+      SELECT "status", COUNT(*)::int AS count
+      FROM "inventory_deployments"
+      GROUP BY "status"
+      ORDER BY count DESC
+    `
+    const DEPLOYMENT_STATUS_ORDER = [
+      'GUDANG',
+      'SIAP_KELUAR',
+      'DALAM_PERJALANAN',
+      'TERPASANG',
+      'DALAM_PERBAIKAN',
+      'DIPINJAM',
+      'HILANG_RUSAK',
+    ] as const
+    const depStatusMap = new Map(deploymentStatusRows.map((r) => [r.status, Number(r.count)]))
+    const tracking = DEPLOYMENT_STATUS_ORDER.map((status) => ({
+      status,
+      count: depStatusMap.get(status) ?? 0,
+    }))
+    const trackingTotal = tracking.reduce((sum, s) => sum + s.count, 0)
+
     return NextResponse.json({
       generatedAt: new Date().toISOString(),
       range,
@@ -254,6 +278,8 @@ export async function GET(request: Request) {
       lowStock,
       recentActivity,
       assetStatus,
+      tracking,
+      trackingTotal,
     })
   } catch (error) {
     return inventoryErrorResponse(error, 'Gagal memuat dashboard inventory.')

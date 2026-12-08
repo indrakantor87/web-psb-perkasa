@@ -41,6 +41,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
           "purchaseDate" = ${payload.purchaseDate ?? null}::date,
           "issueDate" = ${payload.issueDate ?? null}::date,
           "price" = ${payload.price ?? null},
+          "needsTracking" = ${payload.needsTracking},
           "updatedAt" = CURRENT_TIMESTAMP
       WHERE "id" = ${itemId}
       RETURNING "id"

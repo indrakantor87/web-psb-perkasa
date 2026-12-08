@@ -21,6 +21,7 @@ type ItemRow = {
   purchaseDate: string | null
   issueDate: string | null
   price: number | null
+  needsTracking: boolean
 }
 
 const ITEM_NUMBER_KEYS = ['id', 'categoryId', 'minStock', 'stock', 'price'] as const
@@ -34,7 +35,7 @@ export async function GET() {
       SELECT i."id", i."code", i."name", i."unit", i."categoryId",
         c."name" AS "categoryName", i."minStock", i."notes",
         i."pic", i."location", i."condition", i."purchaseDate",
-        i."issueDate", i."price",
+        i."issueDate", i."price", i."needsTracking",
         COALESCE(SUM(
           CASE WHEN m."type" = 'IN' THEN m."quantity"
                WHEN m."type" = 'OUT' THEN -m."quantity"
@@ -72,12 +73,12 @@ export async function POST(request: Request) {
     const created = await prisma.$queryRaw<Array<{ id: number }>>`
       INSERT INTO "inventory_items"
         ("code", "name", "unit", "categoryId", "minStock", "notes",
-         "pic", "location", "condition", "purchaseDate", "issueDate", "price")
+         "pic", "location", "condition", "purchaseDate", "issueDate", "price", "needsTracking")
       VALUES
         (${payload.code}, ${payload.name}, ${payload.unit}, ${payload.categoryId},
          ${payload.minStock}, ${payload.notes}, ${payload.pic}, ${payload.location},
          ${payload.condition}, ${payload.purchaseDate ?? null}::date,
-         ${payload.issueDate ?? null}::date, ${payload.price ?? null})
+         ${payload.issueDate ?? null}::date, ${payload.price ?? null}, ${payload.needsTracking})
       RETURNING "id"
     `
 

@@ -44,6 +44,7 @@ test('master barang inventory memvalidasi kode, nama, dan stok minimum', () => {
     purchaseDate: null,
     issueDate: null,
     price: null,
+    needsTracking: false,
   })
 
   assert.equal(parseInventoryItemInput({ code: '', name: 'ONT', minStock: 0 }), null)
