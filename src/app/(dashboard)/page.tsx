@@ -1,4 +1,5 @@
 import { DashboardView } from '@/components/DashboardView'
+import { InventoryDashboard } from '@/components/InventoryDashboard'
 import { MarketingServiceManagerDashboard } from '@/components/MarketingServiceManagerDashboard'
 import { SalesSupervisorDashboard } from '@/components/SalesSupervisorDashboard'
 import { MobileHome } from '@/components/MobileHome'
@@ -16,6 +17,7 @@ import { ensureCsDailyReportTableOnce } from '@/lib/cs-daily-report-schema'
 import { getMarketingNameMap, marketingNameKey, normalizeMarketingName, toDashboardMarketingLabel } from '@/lib/marketing-users'
 import { rankActiveMarketingCustomers } from '@/lib/marketing-dashboard'
 import {
+  canAccessMenu,
   getDivisionFromRole,
   isAdminRole,
   isMarketingServiceManager,
@@ -356,6 +358,13 @@ export default async function DashboardPage({
     year: currentYear,
     division: selectedDivision,
   })}`
+  const hasInventoryAccess = canAccessMenu(
+    session.user.role,
+    'inventory',
+    session.user.position,
+    session.user.subdivision,
+    session.user.division
+  )
   const renderDashboard = (payload: DashboardPayload, localNotice?: string) => (
     <div className="space-y-4">
       {localNotice && (
@@ -363,29 +372,33 @@ export default async function DashboardPage({
           {localNotice}
         </div>
       )}
-      <DashboardView
-        packageData={payload.packageData}
-        marketingData={payload.marketingDataWithIsolir}
-        monthlyData={payload.monthlyData}
-        yearTopPackages={payload.yearTopPackages}
-        yearMarketingMonthly={payload.yearMarketingMonthly}
-        statusCounts={payload.statusCounts}
-        ticketingMonthRecap={payload.ticketingMonthRecap}
-        troubleTicketClosedMonthly={payload.troubleTicketClosedMonthly}
-        troubleTicketProblemMonthly={payload.troubleTicketProblemMonthly}
-        initialPeriod={{ month: currentMonth, year: currentYear }}
-        userRole={session.user.role}
-        userName={session.user.name}
-        userPosition={session.user.position}
-        userSubdivision={session.user.subdivision}
-        userDivision={session.user.division}
-        divisionSummary={payload.divisionSummary}
-        focusedDivisionKpis={payload.focusedDivisionKpis}
-        selectedDivision={selectedDivision}
-        hrStats={payload.hrStats}
-        gaDailyActivityStats={payload.gaDailyActivityStats}
-        csStats={payload.csStats}
-      />
+      {hasInventoryAccess ? (
+        <InventoryDashboard />
+      ) : (
+        <DashboardView
+          packageData={payload.packageData}
+          marketingData={payload.marketingDataWithIsolir}
+          monthlyData={payload.monthlyData}
+          yearTopPackages={payload.yearTopPackages}
+          yearMarketingMonthly={payload.yearMarketingMonthly}
+          statusCounts={payload.statusCounts}
+          ticketingMonthRecap={payload.ticketingMonthRecap}
+          troubleTicketClosedMonthly={payload.troubleTicketClosedMonthly}
+          troubleTicketProblemMonthly={payload.troubleTicketProblemMonthly}
+          initialPeriod={{ month: currentMonth, year: currentYear }}
+          userRole={session.user.role}
+          userName={session.user.name}
+          userPosition={session.user.position}
+          userSubdivision={session.user.subdivision}
+          userDivision={session.user.division}
+          divisionSummary={payload.divisionSummary}
+          focusedDivisionKpis={payload.focusedDivisionKpis}
+          selectedDivision={selectedDivision}
+          hrStats={payload.hrStats}
+          gaDailyActivityStats={payload.gaDailyActivityStats}
+          csStats={payload.csStats}
+        />
+      )}
     </div>
   )
 
