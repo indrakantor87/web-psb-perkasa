@@ -139,7 +139,7 @@ export function Header({ user }: { user: SessionUser }) {
 
   const flatLinks: HeaderNavLink[] = [
         ...(canAccessMenu(user?.role, 'dashboard', user?.position, user?.subdivision, user?.division) ? [{ href: '/', label: 'Dashboard', icon: LayoutDashboard }] : []),
-        ...(canAccessMenu(user?.role, 'input') ? [{ href: getMenuHref('input', roleDivision), label: 'Input PSB', icon: FileInput }] : []),
+        ...(canShowMenuInNavigation(user?.role, 'input', user?.position, user?.subdivision, user?.division) ? [{ href: getMenuHref('input', roleDivision), label: 'Input PSB', icon: FileInput }] : []),
         ...(canAccessMenu(user?.role, 'list') ? [{ href: getMenuHref('list', roleDivision), label: 'List Data', icon: List }] : []),
         ...(canAccessMenu(user?.role, 'marketing-activities', user?.position, user?.subdivision) ? [{ href: getMenuHref('marketing-activities', roleDivision), label: 'Aktivitas Marketing', icon: ClipboardList }] : []),
         ...(canAccessMenu(user?.role, 'daily-activity', user?.position, user?.subdivision) ? [{ href: '/daily-activity', label: 'Daily Activity', icon: ClipboardList }] : []),

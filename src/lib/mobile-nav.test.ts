@@ -131,6 +131,8 @@ test('pintasan laporan gabungan hanya untuk Manager Pemasaran dan Pelayanan', ()
   for (const key of ['cs-report', 'noc-report', 'laporan', 'sales-report'] as const) {
     assert.equal(shortcuts.includes(key), false, `manager must not see the ${key} shortcut`)
   }
+  // Input PSB juga tidak muncul di Beranda Manager Pemasaran & Pelayanan.
+  assert.equal(shortcuts.includes('input'), false, 'manager must not see the Input PSB shortcut')
   assert.equal(
     getMobilePrimaryLinks('NOC', 'Manager', null, 'Pemasaran dan Pelayanan')[0]?.key,
     'manager-reports',

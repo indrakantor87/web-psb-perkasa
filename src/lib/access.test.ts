@@ -250,6 +250,26 @@ test('Manager Pemasaran dan Pelayanan mendapat dashboard khusus', () => {
   assert.equal(isMarketingServiceManager('MARKETING', 'Manager', 'Teknisi'), false)
 })
 
+test('Manager Pemasaran dan Pelayanan tidak memakai menu Input PSB', () => {
+  const division = 'Pemasaran dan Pelayanan'
+
+  // Menu Input PSB disembunyikan untuk Manager Pemasaran & Pelayanan.
+  for (const role of ['MARKETING', 'CS', 'ADMIN_CS', 'NOC', 'CREATOR_DIGITAL'] as const) {
+    assert.equal(
+      canShowMenuInNavigation(role, 'input', 'Manager', null, division),
+      false,
+      `${role} manager must not see the Input PSB menu`,
+    )
+  }
+
+  // Role yang sama tanpa jabatan manager tetap melihat menu Input PSB.
+  assert.equal(canShowMenuInNavigation('MARKETING', 'input'), true)
+  assert.equal(canShowMenuInNavigation('CS', 'input'), true)
+  assert.equal(canShowMenuInNavigation('CREATOR_DIGITAL', 'input'), true)
+  // Manager di divisi lain tidak terpengaruh.
+  assert.equal(canShowMenuInNavigation('MARKETING', 'input', 'Manager', null, 'Teknisi'), true)
+})
+
 test('SPV Penjualan dikenali hanya pada sub-divisi Marketing Pemasaran dan Pelayanan', () => {
   assert.equal(isSalesSupervisor('MARKETING', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'), true)
   assert.equal(isSalesSupervisor('MARKETING', 'SPV', 'Penjualan', 'Pemasaran dan Pelayanan'), true)

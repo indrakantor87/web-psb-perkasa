@@ -473,6 +473,9 @@ export function canShowMenuInNavigation(
   const isReportsManager = isMarketingServiceManager(role, position, division)
 
   switch (menu) {
+    case 'input':
+      // Manager Pemasaran & Pelayanan tidak memakai menu Input PSB.
+      return !isReportsManager && canAccessMenu(role, menu, position, subdivision, division)
     case 'cs-report':
       return !isReportsManager && (roleUpper === 'CS' || roleUpper === 'ADMIN_CS')
     case 'noc-report':
