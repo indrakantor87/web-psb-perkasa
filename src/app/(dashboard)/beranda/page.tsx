@@ -27,8 +27,9 @@ export default async function TechnicianHomePage() {
   if (isNoc) {
     return (
       <>
-        {mobileShortcuts}
-        <div className="hidden md:block">
+        {/* Portrait (HP ≤639px) pakai tampilan mobile; landscape/desktop tampilkan dashboard penuh. */}
+        <div className="mp-only-mobile-portrait">{mobileShortcuts}</div>
+        <div className="mp-hide-mobile-portrait">
           <NocDashboard />
         </div>
       </>

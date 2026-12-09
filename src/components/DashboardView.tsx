@@ -1820,14 +1820,17 @@ export function DashboardView({ packageData, marketingData, monthlyData, yearTop
 
   return (
     <>
-      <MobileHome
-        userName={userName ?? 'Pengguna'}
-        userRole={userRole}
-        position={userPosition}
-        subdivision={userSubdivision}
-        statusCounts={statusCounts}
-      />
-      <div className="hidden md:block">{mainContent}</div>
+      {/* Portrait (HP ≤639px) pakai tampilan mobile; landscape/desktop tampilkan dashboard penuh. */}
+      <div className="mp-only-mobile-portrait">
+        <MobileHome
+          userName={userName ?? 'Pengguna'}
+          userRole={userRole}
+          position={userPosition}
+          subdivision={userSubdivision}
+          statusCounts={statusCounts}
+        />
+      </div>
+      <div className="mp-hide-mobile-portrait">{mainContent}</div>
     </>
   )
 }

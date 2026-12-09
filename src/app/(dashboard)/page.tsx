@@ -274,15 +274,18 @@ export default async function DashboardPage({
   ) {
     return (
       <>
-        <MobileHome
-          userName={session.user.name}
-          userRole={session.user.role}
-          position={session.user.position}
-          subdivision={session.user.subdivision}
-          statusCounts={{ total: 0, open: 0, close: 0, on_progress: 0 }}
-          showPsbSummaryOverride={false}
-        />
-        <div className="hidden md:block">
+        {/* Portrait (HP ≤639px) pakai tampilan mobile; landscape/desktop tampilkan dashboard penuh. */}
+        <div className="mp-only-mobile-portrait">
+          <MobileHome
+            userName={session.user.name}
+            userRole={session.user.role}
+            position={session.user.position}
+            subdivision={session.user.subdivision}
+            statusCounts={{ total: 0, open: 0, close: 0, on_progress: 0 }}
+            showPsbSummaryOverride={false}
+          />
+        </div>
+        <div className="mp-hide-mobile-portrait">
           <NocDashboard />
         </div>
       </>
@@ -292,14 +295,17 @@ export default async function DashboardPage({
     const statusCounts = await getJakartaMonthStatusCounts()
     return (
       <>
-        <MobileHome
-          userName={session.user.name}
-          userRole={session.user.role}
-          position={session.user.position}
-          subdivision={session.user.subdivision}
-          statusCounts={statusCounts}
-        />
-        <div className="hidden md:block">
+        {/* Portrait (HP ≤639px) pakai tampilan mobile; landscape/desktop tampilkan dashboard penuh. */}
+        <div className="mp-only-mobile-portrait">
+          <MobileHome
+            userName={session.user.name}
+            userRole={session.user.role}
+            position={session.user.position}
+            subdivision={session.user.subdivision}
+            statusCounts={statusCounts}
+          />
+        </div>
+        <div className="mp-hide-mobile-portrait">
           <MarketingServiceManagerDashboard
             userRole={session.user.role}
             userPosition={session.user.position}
@@ -314,15 +320,18 @@ export default async function DashboardPage({
     const statusCounts = await getJakartaMonthStatusCounts()
     return (
       <>
-        <MobileHome
-          userName={session.user.name}
-          userRole={session.user.role}
-          position={session.user.position}
-          subdivision={session.user.subdivision}
-          division={session.user.division}
-          statusCounts={statusCounts}
-        />
-        <div className="hidden md:block">
+        {/* Portrait (HP ≤639px) pakai tampilan mobile; landscape/desktop tampilkan dashboard penuh. */}
+        <div className="mp-only-mobile-portrait">
+          <MobileHome
+            userName={session.user.name}
+            userRole={session.user.role}
+            position={session.user.position}
+            subdivision={session.user.subdivision}
+            division={session.user.division}
+            statusCounts={statusCounts}
+          />
+        </div>
+        <div className="mp-hide-mobile-portrait">
           <SalesSupervisorDashboard />
         </div>
       </>
@@ -373,7 +382,23 @@ export default async function DashboardPage({
         </div>
       )}
       {hasInventoryAccess ? (
-        <InventoryDashboard />
+        <>
+          {/* Portrait (HP ≤639px) pakai tampilan mobile; landscape/desktop tampilkan dashboard penuh. */}
+          <div className="mp-only-mobile-portrait">
+            <MobileHome
+              userName={session.user.name}
+              userRole={session.user.role}
+              position={session.user.position}
+              subdivision={session.user.subdivision}
+              division={session.user.division}
+              statusCounts={{ total: 0, open: 0, close: 0, on_progress: 0 }}
+              showPsbSummaryOverride={false}
+            />
+          </div>
+          <div className="mp-hide-mobile-portrait">
+            <InventoryDashboard />
+          </div>
+        </>
       ) : (
         <DashboardView
           packageData={payload.packageData}
