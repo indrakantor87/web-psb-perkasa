@@ -24,7 +24,18 @@ type ItemRow = {
   needsTracking: boolean
 }
 
-const ITEM_NUMBER_KEYS = ['id', 'categoryId', 'minStock', 'stock', 'price'] as const
+const ITEM_NUMBER_KEYS = ['id', 'categoryId', 'minStock', 'stock'] as const
+
+// Harga boleh kosong: bila NULL biarkan tetap NULL agar UI menampilkan "-",
+// bukan "Rp 0" yang menyesatkan.
+function mapItemRow(row: ItemRow) {
+  const normalized = normalizeInventoryRow(row, ITEM_NUMBER_KEYS)
+  const rawPrice = (row as { price?: unknown }).price
+  return {
+    ...normalized,
+    price: rawPrice === null || rawPrice === undefined ? null : Number(rawPrice),
+  }
+}
 
 export async function GET() {
   const guard = await guardInventory('read')
@@ -47,7 +58,7 @@ export async function GET() {
       GROUP BY i."id", c."name"
       ORDER BY i."name" ASC
     `
-    return NextResponse.json(rows.map((row) => normalizeInventoryRow(row, ITEM_NUMBER_KEYS)))
+    return NextResponse.json(rows.map(mapItemRow))
   } catch (error) {
     return inventoryErrorResponse(error, 'Gagal memuat data barang.')
   }

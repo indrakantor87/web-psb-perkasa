@@ -8,7 +8,8 @@
  *
  *   2. Saldo stok harian (stok per hari) — contoh: CEKLIS BARANG GUDANG
  *      Header: No | Nama Barang | Satuan | <tanggal> | <tanggal> | ...
- *      Mutasi dihitung dari selisih saldo antar hari.
+ *      Hanya diambil saldo pada kolom tanggal terakhir tiap barang (stok
+ *      terkini setelah dikurangi barang keluar), tanpa riwayat harian.
  *
  *   3. Register aset tetap              — contoh: DATA ASSET 2026
  *      Header: No | Nama Barang | Kode Barang | Unit | Tanggal Pembelian |
@@ -52,10 +53,19 @@ export type InventoryImportDamaged = {
   reason: string
 }
 
+/** Satu titik saldo harian dari format "saldo stok harian". */
+export type InventoryImportBalance = {
+  itemName: string
+  date: string
+  value: number
+  unit: string
+}
+
 export type ParsedImport = {
   movements: InventoryImportMovement[]
   assets: InventoryImportAsset[]
   damaged: InventoryImportDamaged[]
+  balances: InventoryImportBalance[]
 }
 
 type InventoryMovementField = 'date' | 'code' | 'partyName' | 'in' | 'out' | 'note'
@@ -111,6 +121,26 @@ function parseImportNumber(value: unknown): number | null {
   }
   const num = Number(text)
   return Number.isFinite(num) && num > 0 ? Math.round(num) : null
+}
+
+/**
+ * Angka saldo harian boleh 0 (stok habis), jadi berbeda dari parseImportNumber
+ * yang menolak nilai <= 0. Mengembalikan null hanya bila sel benar-benar kosong.
+ */
+function parseBalanceNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '' || value === '-') return null
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value) : null
+  let text = String(value).trim().replace(/[^\d,-]/g, '')
+  if (!text) return null
+  if (text.includes(',') && text.includes('.')) {
+    text = text.replace(/\./g, '').replace(',', '.')
+  } else if (text.includes(',')) {
+    text = text.replace(',', '.')
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
+    text = text.replace(/\./g, '')
+  }
+  const num = Number(text)
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : null
 }
 
 function parseImportPrice(value: unknown): number | null {
@@ -343,7 +373,7 @@ export function parseInventoryImportSheet(
   utils: XLSX$Utils,
   sheetName: string
 ): ParsedImport {
-  const empty: ParsedImport = { movements: [], assets: [], damaged: [] }
+  const empty: ParsedImport = { movements: [], assets: [], damaged: [], balances: [] }
   const rows = utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
     defval: null,
@@ -362,7 +392,7 @@ export function parseInventoryImportSheet(
 
   // Cek format saldo stok harian.
   const balance = parseStockBalanceSheet(sheet, utils, rows)
-  if (balance.movements.length > 0) return balance
+  if (balance.balances.length > 0) return balance
 
   // Fallback ke format mutasi (ledger In/Out).
   const headers = findAllMovementHeaders(sheet, utils, rows)
@@ -375,7 +405,7 @@ export function parseInventoryImportSheet(
   }
 
   // Filter mutasi tanpa nama item (baris kosong di tabel tanpa label).
-  return { movements: movements.filter((m) => m.itemName.trim() !== ''), assets: [], damaged: [] }
+  return { movements: movements.filter((m) => m.itemName.trim() !== ''), assets: [], damaged: [], balances: [] }
 }
 
 // ===========================================================================
@@ -387,6 +417,7 @@ function parseStockBalanceSheet(
   utils: XLSX$Utils,
   rows: unknown[][]
 ): ParsedImport {
+  const empty: ParsedImport = { movements: [], assets: [], damaged: [], balances: [] }
   const columnCount = Math.max(0, ...rows.slice(0, 15).map((row) => row.length))
   // Cari baris header: kolom "Nama Barang" + "Satuan".
   let headerRow = -1
@@ -403,7 +434,7 @@ function parseStockBalanceSheet(
       break
     }
   }
-  if (headerRow < 0) return { movements: [], assets: [], damaged: [] }
+  if (headerRow < 0) return empty
 
   // Kolom tanggal = semua kolom setelah unitCol yang bisa diparse sebagai tanggal.
   const dateColumns: Array<{ col: number; date: string }> = []
@@ -412,35 +443,55 @@ function parseStockBalanceSheet(
     const date = parseImportDate(val)
     if (date) dateColumns.push({ col: c, date })
   }
-  if (dateColumns.length < 2) return { movements: [], assets: [], damaged: [] }
+  if (dateColumns.length < 2) return empty
 
-  const movements: InventoryImportMovement[] = []
+  const balances: InventoryImportBalance[] = []
   for (let r = headerRow + 2; r < rows.length; r++) {
-    const name = String(cellValue(sheet, utils, r, nameCol) ?? '').trim()
+    const name = String(cellValue(sheet, utils, r, nameCol) ?? '').trim().replace(/\s+/g, ' ')
     if (!name) continue
     if (/TOTAL|REKAP|JUMLAH/i.test(name)) continue
 
     const unit = String(cellValue(sheet, utils, r, unitCol) ?? '').trim() || 'pcs'
-
-    let prevStock: number | null = null
     for (const { col, date } of dateColumns) {
-      const raw = cellValue(sheet, utils, r, col)
-      const stock = parseImportNumber(raw)
+      const stock = parseBalanceNumber(cellValue(sheet, utils, r, col))
       if (stock === null) continue
-
-      if (prevStock !== null) {
-        const delta = stock - prevStock
-        if (delta > 0) {
-          movements.push({ itemName: name, date, code: '', partyName: '', type: 'IN', quantity: delta, note: `Saldo ${unit}` })
-        } else if (delta < 0) {
-          movements.push({ itemName: name, date, code: '', partyName: '', type: 'OUT', quantity: -delta, note: `Saldo ${unit}` })
-        }
-      }
-      prevStock = stock
+      balances.push({ itemName: name, date, value: stock, unit })
     }
   }
 
-  return { movements, assets: [], damaged: [] }
+  return { movements: [], assets: [], damaged: [], balances }
+}
+
+/**
+ * Ambil saldo terakhir tiap barang dari seluruh sheet, lalu jadikan satu mutasi
+ * stok awal (IN) senilai saldo tersebut. Dengan begitu stok akhir = kolom tanggal
+ * terakhir (sisa stok terkini) dan daftar mutasi tetap bersih tanpa riwayat harian.
+ */
+export function buildBalanceMovements(balances: InventoryImportBalance[]): InventoryImportMovement[] {
+  const byItem = new Map<string, { name: string; unit: string; points: Array<{ date: string; value: number }> }>()
+  for (const row of balances) {
+    const name = row.itemName.replace(/\s+/g, ' ').trim()
+    if (!name) continue
+    const key = name.toLowerCase()
+    let entry = byItem.get(key)
+    if (!entry) {
+      entry = { name, unit: row.unit, points: [] }
+      byItem.set(key, entry)
+    }
+    entry.points.push({ date: row.date, value: row.value })
+  }
+
+  const movements: InventoryImportMovement[] = []
+  for (const entry of byItem.values()) {
+    const last = entry.points
+      .slice()
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+      .pop()
+    if (!last || last.value <= 0) continue
+    movements.push({ itemName: entry.name, date: last.date, code: '', partyName: '', type: 'IN', quantity: last.value, note: `Saldo ${entry.unit}` })
+  }
+
+  return movements
 }
 
 // ===========================================================================
@@ -473,7 +524,7 @@ function parseAssetSheet(
       break
     }
   }
-  if (headerRow < 0) return { movements: [], assets: [], damaged: [] }
+  if (headerRow < 0) return { movements: [], assets: [], damaged: [], balances: [] }
 
   const assets: InventoryImportAsset[] = []
   for (let r = headerRow + 1; r < rows.length; r++) {
@@ -506,7 +557,7 @@ function parseAssetSheet(
     })
   }
 
-  return { movements: [], assets, damaged: [] }
+  return { movements: [], assets, damaged: [], balances: [] }
 }
 
 // ===========================================================================
@@ -542,7 +593,7 @@ function parseDamagedSheet(
     }
   }
   // Hanya proses sheet detail (punya "Nama Modem"); lewati sheet ringkasan.
-  if (headerRow < 0 || nameCol < 0) return { movements: [], assets: [], damaged: [] }
+  if (headerRow < 0 || nameCol < 0) return { movements: [], assets: [], damaged: [], balances: [] }
 
   let reasonCol = -1
   for (let c = 0; c < columnCount; c++) {
@@ -565,5 +616,5 @@ function parseDamagedSheet(
     damaged.push({ inventoryNo, type: sheetName.trim(), name, reason })
   }
 
-  return { movements: [], assets: [], damaged }
+  return { movements: [], assets: [], damaged, balances: [] }
 }

@@ -11,7 +11,7 @@ import {
   parseInventoryNumberFormatInput,
   parseInventoryRequestInput,
 } from '@/lib/inventory'
-import { parseInventoryImportSheet } from '@/lib/inventory-import'
+import { parseInventoryImportSheet, buildBalanceMovements } from '@/lib/inventory-import'
 
 test('kategori inventory menerima nama yang valid dan menolak yang kosong', () => {
   assert.deepEqual(parseInventoryCategoryInput({ name: '  Perangkat Jaringan ' }), {
@@ -114,6 +114,30 @@ test('saldo stok dihitung dari mutasi masuk dan keluar', () => {
     12,
   )
   assert.equal(computeInventoryStock([]), 0)
+})
+
+test('saldo harian diambil dari kolom tanggal terakhir per barang', () => {
+  const movements = buildBalanceMovements([
+    { itemName: 'Adaptor 1,5A', date: '2026-09-01', value: 25, unit: 'pcs' },
+    { itemName: 'Adaptor 1,5A', date: '2026-09-30', value: 9, unit: 'pcs' },
+    { itemName: 'Adaptor 1,5A', date: '2026-10-01', value: 200, unit: 'pcs' },
+    { itemName: 'Adaptor 1,5A', date: '2026-10-31', value: 42, unit: 'pcs' },
+  ])
+  const stock = movements.reduce((sum, m) => sum + (m.type === 'IN' ? m.quantity : -m.quantity), 0)
+  // Hanya satu catatan stok awal sebesar saldo terakhir (42), tanpa riwayat harian.
+  assert.equal(movements.length, 1)
+  assert.equal(stock, 42)
+  assert.equal(movements[0].date, '2026-10-31')
+  assert.equal(movements[0].quantity, 42)
+})
+
+test('saldo harian tidak minus walau stok turun sampai habis', () => {
+  const movements = buildBalanceMovements([
+    { itemName: 'Sepatu Uk 44', date: '2026-11-01', value: 3, unit: 'pcs' },
+    { itemName: 'Sepatu Uk 44', date: '2026-11-02', value: 0, unit: 'pcs' },
+  ])
+  const stock = movements.reduce((sum, m) => sum + (m.type === 'IN' ? m.quantity : -m.quantity), 0)
+  assert.equal(stock, 0)
 })
 
 test('tanggal kalender inventory menolak format tidak valid', () => {

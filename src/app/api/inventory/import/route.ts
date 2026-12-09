@@ -2,7 +2,7 @@
 import * as XLSX from 'xlsx'
 import { prisma } from '@/lib/prisma'
 import { guardInventory, inventoryErrorResponse } from '@/lib/inventory-api'
-import { parseInventoryImportSheet, type InventoryImportMovement, type InventoryImportAsset, type InventoryImportDamaged } from '@/lib/inventory-import'
+import { parseInventoryImportSheet, buildBalanceMovements, type InventoryImportMovement, type InventoryImportAsset, type InventoryImportDamaged, type InventoryImportBalance } from '@/lib/inventory-import'
 import { INVENTORY_MAX_QUANTITY } from '@/lib/inventory'
 
 export const runtime = 'nodejs'
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     const allMovements: InventoryImportMovement[] = []
     const allAssets: InventoryImportAsset[] = []
     const allDamaged: InventoryImportDamaged[] = []
+    const allBalances: InventoryImportBalance[] = []
     for (const sheetName of workbook.SheetNames) {
       const sheet = workbook.Sheets[sheetName]
       if (!sheet) continue
@@ -39,7 +40,13 @@ export async function POST(request: Request) {
       allMovements.push(...parsed.movements)
       allAssets.push(...parsed.assets)
       allDamaged.push(...parsed.damaged)
+      allBalances.push(...parsed.balances)
     }
+
+    // Saldo harian: ambil nilai kolom tanggal terakhir tiap barang dari seluruh sheet,
+    // sehingga stok akhir mengikuti saldo terkini (sisa stok sebenarnya).
+    const balanceMovements = buildBalanceMovements(allBalances)
+    allMovements.push(...balanceMovements)
 
     if (allMovements.length === 0 && allAssets.length === 0 && allDamaged.length === 0) {
       return NextResponse.json(
@@ -51,7 +58,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `File melebihi batas ${MAX_IMPORT_ROWS.toLocaleString('id-ID')} baris data.` }, { status: 413 })
     }
 
-    const result = { imported: 0, failed: 0, items: 0, assets: 0, damaged: 0, errors: [] as string[] }
+    const result = { imported: 0, failed: 0, skipped: 0, items: 0, assets: 0, damaged: 0, errors: [] as string[] }
     const MAX_ERROR_DETAIL = 20
 
     // Preserve manually entered inventory numbers when re-importing the same report.
@@ -181,6 +188,52 @@ export async function POST(request: Request) {
       const itemIdByName = new Map<string, number>()
       for (const item of items) itemIdByName.set(matchKey(item.name), item.id)
 
+      // Format saldo (Ceklis Barang Gudang) adalah acuan stok: saat impor, semua
+      // mutasi lama barang yang ada di file diganti, sehingga stok akhir persis
+      // sama dengan kolom tanggal terakhir (tak tercampur mutasi impor lain).
+      if (allBalances.length > 0) {
+        const balanceItemIds = new Set<number>()
+        for (const row of allBalances) {
+          const itemId = itemIdByName.get(matchKey(tidyName(row.itemName)))
+          if (itemId) balanceItemIds.add(itemId)
+        }
+        if (balanceItemIds.size > 0) {
+          const ids = Array.from(balanceItemIds).join(', ')
+          await prisma.$executeRawUnsafe(
+            `DELETE FROM "inventory_stock_movements" WHERE "itemId" IN (${ids})`
+          )
+        }
+      }
+
+      // Cegah duplikat saat file yang sama diimpor ulang: baris mutasi yang
+      // identik (barang, jenis, jumlah, tanggal, kode, pihak, keterangan) dengan
+      // yang sudah tersimpan tidak ditambahkan lagi. Penghitung menjaga agar
+      // baris kembar yang memang ada di dalam satu file tetap tersimpan.
+      const signature = (
+        itemId: number,
+        m: { type: string; quantity: number; date: string; code: string; partyName: string; note: string }
+      ) => [itemId, m.type, m.quantity, m.date, m.code, m.partyName, m.note].join('\u0001')
+
+      const importedItemIds = new Set<number>()
+      for (const movement of allMovements) {
+        const itemId = itemIdByName.get(matchKey(tidyName(movement.itemName)))
+        if (itemId) importedItemIds.add(itemId)
+      }
+      const existingCounts = new Map<string, number>()
+      if (importedItemIds.size > 0) {
+        const existing = await prisma.$queryRawUnsafe<
+          Array<{ itemId: number; type: string; quantity: number; date: string; code: string; partyName: string; note: string }>
+        >(
+          `SELECT "itemId", "type", "quantity", to_char("date", 'YYYY-MM-DD') AS "date", "code", "partyName", "note"
+           FROM "inventory_stock_movements"
+           WHERE "itemId" IN (${Array.from(importedItemIds).join(', ')})`
+        )
+        for (const row of existing) {
+          const key = signature(row.itemId, row)
+          existingCounts.set(key, (existingCounts.get(key) ?? 0) + 1)
+        }
+      }
+
       for (const movement of allMovements) {
         const itemName = tidyName(movement.itemName)
         const itemId = itemIdByName.get(matchKey(itemName))
@@ -192,6 +245,15 @@ export async function POST(request: Request) {
         if (movement.quantity <= 0 || movement.quantity > INVENTORY_MAX_QUANTITY) {
           result.failed++
           if (result.errors.length < MAX_ERROR_DETAIL) result.errors.push(`Jumlah tidak valid untuk ${itemName}.`)
+          continue
+        }
+
+        // Lewati baris yang sudah tersimpan (impor ulang file yang sama).
+        const key = signature(itemId, movement)
+        const remaining = existingCounts.get(key) ?? 0
+        if (remaining > 0) {
+          existingCounts.set(key, remaining - 1)
+          result.skipped++
           continue
         }
 
@@ -245,7 +307,8 @@ export async function POST(request: Request) {
       }
     }
 
-    const message = `Import selesai. Berhasil: ${result.imported}, gagal: ${result.failed}${allAssets.length > 0 ? `, aset: ${result.assets}` : ''}${allDamaged.length > 0 ? `, barang rusak: ${result.damaged}` : ''}, barang: ${result.items}.`
+    const skippedText = result.skipped > 0 ? `, dilewati (sudah ada): ${result.skipped}` : ''
+    const message = `Import selesai. Berhasil: ${result.imported}, gagal: ${result.failed}${skippedText}${allAssets.length > 0 ? `, aset: ${result.assets}` : ''}${allDamaged.length > 0 ? `, barang rusak: ${result.damaged}` : ''}, barang: ${result.items}.`
     return NextResponse.json({ ...result, message })
   } catch (error) {
     return inventoryErrorResponse(error, 'File gagal diproses. Pastikan format Excel valid.')
