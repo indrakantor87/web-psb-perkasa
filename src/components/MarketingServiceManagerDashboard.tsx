@@ -30,6 +30,7 @@ import {
 } from 'recharts'
 import { canAccessMenu, getMenuHref } from '@/lib/access'
 import { useGmDashboard, type ReportProgressItem } from '@/components/GmExecutiveDashboard/useGmDashboard'
+import { MarketingPerformanceTable } from '@/components/GmExecutiveDashboard/MarketingPerformanceTable'
 import { Card } from '@/components/ui/Card'
 import { chartAxisTick, chartCursorFill, chartTooltipStyle } from '@/components/ui/chart'
 
@@ -871,71 +872,8 @@ export function MarketingServiceManagerDashboard({
             </Card>
           </section>
 
-          {/* Kinerja Marketing */}
-          <Card className="overflow-hidden shadow-sm">
-            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-              <div>
-                <h2 className="text-sm font-bold text-ink">Kinerja Marketing</h2>
-                <p className="text-xs text-ink-muted">Ringkasan progres per marketing periode {data.periodLabel}</p>
-              </div>
-              <span className="shrink-0 rounded-full bg-surface-muted px-3 py-1 text-xs font-semibold text-ink-muted">Target close</span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left">
-                <thead className="bg-surface-muted/50">
-                  <tr className="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
-                    <th className="px-4 py-2.5">Nama Marketing</th>
-                    <th className="px-4 py-2.5">Progres</th>
-                    <th className="px-4 py-2.5 text-center">Close</th>
-                    <th className="px-4 py-2.5 text-center">On Process</th>
-                    <th className="px-4 py-2.5 text-center">Open</th>
-                    <th className="px-4 py-2.5 text-center">Total</th>
-                    <th className="px-4 py-2.5 text-center">Isolir</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {(data.marketingPerformance ?? []).map((row) => {
-                    const progress = row.count > 0 ? (row.close / row.count) * 100 : 0
-                    const barColor = progress >= 75 ? 'bg-emerald-500' : progress >= 50 ? 'bg-amber-500' : 'bg-rose-500'
-                    return (
-                      <tr key={row.name} className="text-xs hover:bg-surface-muted/60">
-                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-ink">{row.name}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <div className="h-2 w-24 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-muted sm:w-32">
-                              <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.min(100, progress)}%` }} />
-                            </div>
-                            <span className="shrink-0 text-[11px] font-semibold tabular-nums text-ink-muted">{progress.toFixed(0)}%</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-center"><span className="inline-flex min-w-[2rem] justify-center rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">{row.close}</span></td>
-                        <td className="px-4 py-3 text-center"><span className="inline-flex min-w-[2rem] justify-center rounded-full bg-blue-100 px-2 py-1 text-[11px] font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">{row.on_progress}</span></td>
-                        <td className="px-4 py-3 text-center"><span className="inline-flex min-w-[2rem] justify-center rounded-full bg-rose-100 px-2 py-1 text-[11px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{row.open}</span></td>
-                        <td className="px-4 py-3 text-center font-bold tabular-nums text-ink">{row.count}</td>
-                        <td className="px-4 py-3 text-center"><span className="inline-flex min-w-[2rem] justify-center rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">{row.isolir}</span></td>
-                      </tr>
-                    )
-                  })}
-                  {(data.marketingPerformance ?? []).length === 0 && (
-                    <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-ink-muted">Belum ada data marketing pada periode ini.</td></tr>
-                  )}
-                </tbody>
-                {(data.marketingPerformance ?? []).length > 0 && (
-                  <tfoot className="bg-surface-muted/60 font-bold text-ink">
-                    <tr className="text-xs">
-                      <td className="px-4 py-3">TOTAL</td>
-                      <td className="px-4 py-3" />
-                      <td className="px-4 py-3 text-center text-emerald-600 dark:text-emerald-400">{(data.marketingPerformance ?? []).reduce((s, r) => s + r.close, 0)}</td>
-                      <td className="px-4 py-3 text-center text-blue-600 dark:text-blue-400">{(data.marketingPerformance ?? []).reduce((s, r) => s + r.on_progress, 0)}</td>
-                      <td className="px-4 py-3 text-center text-rose-600 dark:text-rose-400">{(data.marketingPerformance ?? []).reduce((s, r) => s + r.open, 0)}</td>
-                      <td className="px-4 py-3 text-center">{(data.marketingPerformance ?? []).reduce((s, r) => s + r.count, 0)}</td>
-                      <td className="px-4 py-3 text-center text-amber-600 dark:text-amber-400">{(data.marketingPerformance ?? []).reduce((s, r) => s + r.isolir, 0)}</td>
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
-          </Card>
+          {/* Kinerja Marketing — sama dengan blok pada dashboard developer */}
+          <MarketingPerformanceTable rows={data.marketingPerformance ?? []} />
 
           {/* Gangguan Trouble Ticket Tahunan */}
           <Card className="overflow-hidden shadow-sm">
