@@ -71,8 +71,8 @@ export function KpiCards({
       accent: 'from-amber-500 to-orange-600',
     },
     {
-      label: 'PSB Terpasang',
-      value: fmtNum(kpis.psbInstalled),
+      label: 'Total PSB',
+      value: fmtNum(kpis.psbTotal),
       sub: periodLabel,
       delta: deltas.psbGrowth,
       deltaSuffix: '% YoY',

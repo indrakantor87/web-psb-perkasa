@@ -395,10 +395,10 @@ export function MarketingServiceManagerDashboard({
           title: 'Penjualan & Event',
           icon: Megaphone,
           tone: 'blue' as const,
-          primaryLabel: 'PSB terpasang',
-          primaryValue: formatNumber(data.kpis.psbInstalled),
+          primaryLabel: 'Total PSB',
+          primaryValue: formatNumber(data.kpis.psbTotal),
           secondaryLabel: 'Pelanggan baru',
-          secondaryValue: formatNumber(data.kpis.psbRequested),
+          secondaryValue: formatNumber(data.kpis.psbInstalled),
           tertiaryLabel: 'Target',
           tertiaryValue: percent(data.kpis.psbRequested > 0 ? (data.kpis.psbInstalled / data.kpis.psbRequested) * 100 : 0),
           subtext: `Permohonan: ${formatNumber(data.kpis.psbRequested)} | Terpasang: ${formatNumber(data.kpis.psbInstalled)} | Antrian: ${formatNumber(data.kpis.installationQueue)}`,
@@ -515,10 +515,10 @@ export function MarketingServiceManagerDashboard({
               title="Penjualan & Pelanggan Baru"
               icon={ShoppingCart}
               tone="blue"
-              mainLabel="PSB terpasang"
-              mainValue={formatNumber(data.kpis.psbInstalled)}
+              mainLabel="Total PSB"
+              mainValue={formatNumber(data.kpis.psbTotal)}
               secondaryLabel="Pelanggan Baru"
-              secondaryValue={formatNumber(data.kpis.psbRequested)}
+              secondaryValue={formatNumber(data.kpis.psbInstalled)}
               progress={data.kpis.psbRequested > 0 ? (data.kpis.psbInstalled / data.kpis.psbRequested) * 100 : 0}
               progressLabel="dari target"
               trendPercent={data.kpis.psbRequested > 0 ? (data.kpis.psbInstalled / data.kpis.psbRequested) * 100 : 0}
@@ -531,7 +531,7 @@ export function MarketingServiceManagerDashboard({
               icon={Router}
               tone="green"
               mainLabel="Total PSB"
-              mainValue={`${formatNumber(data.kpis.psbInstalled)} / ${formatNumber(data.kpis.psbRequested)}`}
+              mainValue={formatNumber(data.kpis.psbTotal)}
               secondaryLabel="Dismantle"
               secondaryValue={formatNumber(data.kpis.dismantleOpen)}
               progress={data.kpis.psbRequested > 0 ? (data.kpis.psbInstalled / data.kpis.psbRequested) * 100 : 0}

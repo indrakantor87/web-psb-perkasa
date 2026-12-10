@@ -260,6 +260,15 @@ export async function GET(request: Request) {
       }
     }
 
+    // Total PSB bulan berjalan: PSB terpasang periode ini + antrian OPEN/ON_PROGRESS
+    // yang terbawa dari periode sebelumnya (sama dengan logika "Kinerja Marketing").
+    const psbCarry = isCurrentPeriod
+      ? await prisma.ticket.count({
+          where: { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { lt: periodEnd } },
+        }).catch(() => 0)
+      : 0
+    const psbTotal = installed + psbCarry
+
     const eventActivities = visibleActivities.filter((activity) => activity.event > 0)
     const events = eventActivities.reduce((sum, activity) => sum + activity.event, 0)
     let flyer = 0
@@ -383,6 +392,7 @@ export async function GET(request: Request) {
       kpis: {
         requested,
         installed,
+        psbTotal,
         events,
         flyer,
         database,

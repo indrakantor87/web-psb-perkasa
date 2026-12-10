@@ -263,6 +263,15 @@ export async function GET(req: Request) {
     `).catch(() => []),
   ])
 
+  // Total PSB bulan berjalan: PSB terpasang periode ini + antrian OPEN/ON_PROGRESS
+  // yang terbawa dari periode sebelumnya (sama dengan logika "Kinerja Marketing").
+  const psbCarry = isCurrentPeriod
+    ? await prisma.ticket.count({
+        where: { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { lt: periodEnd } },
+      }).catch(() => 0)
+    : 0
+  const psbTotal = psbInstalled + psbCarry
+
   const managerDashboardData = isMarketingServiceManager(
     session.user.role,
     session.user.position,
@@ -864,6 +873,7 @@ export async function GET(req: Request) {
       activeCustomers,
       customerDeclinePercent: declinePercent,
       psbInstalled,
+      psbTotal,
       psbRequested,
       installationQueue: Number(latest?.installationQueue || 0),
       dismantleOpen: Number(latest?.dismantleOpen || 0),
@@ -956,6 +966,7 @@ export async function GET(req: Request) {
       generatedAt: now.toISOString(),
       kpis: {
         psbInstalled,
+        psbTotal,
         psbRequested,
         installationQueue: Number(latest?.installationQueue || 0),
         dismantleOpen: Number(latest?.dismantleOpen || 0),

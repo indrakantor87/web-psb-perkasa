@@ -231,13 +231,20 @@ function formatPercent(value: number) {
 }
 
 // Status PSB bulan berjalan (zona Jakarta) untuk Ringkasan pada dashboard mobile.
+// Sama dengan logika "Kinerja Marketing": PSB terpasang bulan ini (installedDate)
+// ditambah antrian OPEN/ON_PROGRESS yang terbawa dari periode sebelumnya.
 async function getJakartaMonthStatusCounts() {
   try {
     const now = jakartaNow()
     const { start, end } = jakartaMonthRange(now.getFullYear(), now.getMonth() + 1)
     const rows = await prisma.ticket.groupBy({
       by: ['status'],
-      where: { installedDate: { gte: start, lt: end } },
+      where: {
+        OR: [
+          { installedDate: { gte: start, lt: end } },
+          { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { lt: end } },
+        ],
+      },
       _count: { _all: true },
     })
     const countFor = (statuses: string[]) =>

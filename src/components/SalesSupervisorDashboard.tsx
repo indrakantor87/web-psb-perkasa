@@ -44,6 +44,7 @@ type SalesDashboardData = {
   kpis: {
     requested: number
     installed: number
+    psbTotal: number
     events: number
     flyer: number
     database: number
@@ -409,8 +410,8 @@ export function SalesSupervisorDashboard() {
           <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               title="Total Penjualan"
-              value={number(data.kpis.installed)}
-              caption="PSB terpasang pada periode"
+              value={number(data.kpis.psbTotal)}
+              caption="Total PSB periode (antrian + masuk)"
               icon={Users}
               tone="blue"
               delta={data.kpis.changes.installed}
@@ -418,12 +419,12 @@ export function SalesSupervisorDashboard() {
             />
             <KpiCard
               title="Pelanggan Baru"
-              value={number(data.kpis.requested)}
-              caption="Permohonan PSB pada periode"
+              value={number(data.kpis.installed)}
+              caption="PSB terpasang (close) periode ini"
               icon={UserRoundPlus}
               tone="green"
-              delta={data.kpis.changes.requested}
-              spark={sparkValues.requested}
+              delta={data.kpis.changes.installed}
+              spark={sparkValues.installed}
             />
             <KpiCard
               title="Event Terlaksana"

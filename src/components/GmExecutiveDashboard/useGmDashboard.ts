@@ -22,6 +22,7 @@ export type GmDashboardData = {
     activeCustomers: number
     customerDeclinePercent: number
     psbInstalled: number
+    psbTotal: number
     psbRequested: number
     installationQueue: number
     dismantleOpen: number
