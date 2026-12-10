@@ -302,6 +302,7 @@ export default async function DashboardPage({
             userRole={session.user.role}
             position={session.user.position}
             subdivision={session.user.subdivision}
+            division={session.user.division}
             statusCounts={statusCounts}
           />
         </div>
