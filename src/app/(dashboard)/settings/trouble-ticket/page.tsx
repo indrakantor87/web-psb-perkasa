@@ -2,7 +2,7 @@ import { TroubleTicketIdManager } from '@/components/TroubleTicketIdManager'
 import { TroubleTicketSlaManager } from '@/components/TroubleTicketSlaManager'
 import { TroubleTicketMasterManager } from '@/components/TroubleTicketMasterManager'
 import { getSession } from '@/lib/auth'
-import { canAccessSettingsPage, canMutateMenu } from '@/lib/access'
+import { canAccessSettingsPage, canMutateSettingsPage } from '@/lib/access'
 import { redirect } from 'next/navigation'
 
 export const metadata = {
@@ -13,8 +13,9 @@ export default async function TroubleTicketSettingsPage() {
   const session = await getSession()
   if (!session) redirect('/login')
 
-  if (!canAccessSettingsPage(session.user.role, 'trouble-ticket')) redirect('/')
-  const readOnly = !canMutateMenu(session.user.role, 'settings')
+  const { role, position, subdivision, division } = session.user
+  if (!canAccessSettingsPage(role, 'trouble-ticket', position, subdivision, division)) redirect('/')
+  const readOnly = !canMutateSettingsPage(role, 'trouble-ticket', position, subdivision, division)
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 sm:space-y-6">

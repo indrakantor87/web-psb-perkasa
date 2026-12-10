@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { cache } from '@/lib/cache'
 import { getSession } from '@/lib/auth'
-import { ensureMenuMutation } from '@/lib/access-server'
+import { ensureSettingsPageMutation } from '@/lib/access-server'
 
 type PackageDelegate = {
   delete: (args: { where: { id: number } }) => Promise<unknown>
@@ -36,7 +36,7 @@ async function ensurePackageTableOnce() {
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'packages')
   if (accessError) return accessError
 
   try {

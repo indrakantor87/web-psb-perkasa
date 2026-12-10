@@ -1,12 +1,14 @@
 import { TemplateManager } from '@/components/TemplateManager'
 import { getSession } from '@/lib/auth'
-import { canAccessMenu, canMutateMenu } from '@/lib/access'
+import { canAccessSettingsPage, canMutateSettingsPage } from '@/lib/access'
 import { redirect } from 'next/navigation'
 
 export default async function TemplatesPage() {
   const session = await getSession()
   if (!session) redirect('/login')
-  if (!canAccessMenu(session.user.role, 'settings')) redirect('/')
+
+  const { role, position, subdivision, division } = session.user
+  if (!canAccessSettingsPage(role, 'templates', position, subdivision, division)) redirect('/')
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -16,7 +18,7 @@ export default async function TemplatesPage() {
           Kelola template pesan agar balasan operasional lebih cepat dan seragam.
         </p>
       </div>
-      <TemplateManager readOnly={!canMutateMenu(session.user.role, 'settings')} />
+      <TemplateManager readOnly={!canMutateSettingsPage(role, 'templates', position, subdivision, division)} />
     </div>
   )
 }

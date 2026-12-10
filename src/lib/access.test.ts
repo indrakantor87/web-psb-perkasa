@@ -287,7 +287,7 @@ test('SPV Penjualan dikenali hanya pada sub-divisi Marketing Pemasaran dan Pelay
 })
 
 test('SPV Penjualan dan Manager Pemasaran dapat mengakses dan mengubah Master Area', () => {
-  // SPV Penjualan
+  // SPV Penjualan hanya mengelola Master Area.
   assert.equal(
     canAccessSettingsPage('MARKETING', 'areas', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
     true
@@ -296,7 +296,12 @@ test('SPV Penjualan dan Manager Pemasaran dapat mengakses dan mengubah Master Ar
     canMutateSettingsPage('MARKETING', 'areas', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
     true
   )
-  // Manager Pemasaran & Pelayanan
+  assert.equal(
+    canAccessSettingsPage('MARKETING', 'packages', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
+    false
+  )
+  // Manager Pemasaran & Pelayanan mengelola Master Area, Master Paket,
+  // Template WA, dan pengaturan Trouble Ticket.
   assert.equal(
     canAccessSettingsPage('MARKETING', 'areas', 'Manager', null, 'Pemasaran dan Pelayanan'),
     true
@@ -305,16 +310,24 @@ test('SPV Penjualan dan Manager Pemasaran dapat mengakses dan mengubah Master Ar
     canMutateSettingsPage('MARKETING', 'areas', 'Manager', null, 'Pemasaran dan Pelayanan'),
     true
   )
+  for (const page of ['packages', 'templates', 'trouble-ticket'] as const) {
+    assert.equal(
+      canAccessSettingsPage('MARKETING', page, 'Manager', null, 'Pemasaran dan Pelayanan'),
+      true,
+      `akses ${page}`
+    )
+    assert.equal(
+      canMutateSettingsPage('MARKETING', page, 'Manager', null, 'Pemasaran dan Pelayanan'),
+      true,
+      `ubah ${page}`
+    )
+  }
   // Marketing biasa (bukan SPV/Manager) tidak mendapat akses areas
   assert.equal(
     canAccessSettingsPage('MARKETING', 'areas', 'Marketing', null, 'Pemasaran dan Pelayanan'),
     false
   )
-  // Hanya areas; settings lain tetap tidak bisa diakses
-  assert.equal(
-    canAccessSettingsPage('MARKETING', 'packages', 'SPV', 'Marketing', 'Pemasaran dan Pelayanan'),
-    false
-  )
+  // Menu lain tetap hanya untuk Admin/Developer.
   assert.equal(
     canAccessSettingsPage('MARKETING', 'users', 'Manager', null, 'Pemasaran dan Pelayanan'),
     false

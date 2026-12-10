@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { canAccessTroubleTicketRecords } from '@/lib/access'
-import { ensureMenuMutation } from '@/lib/access-server'
+import { ensureSettingsPageMutation } from '@/lib/access-server'
 
 export const runtime = 'nodejs'
 
@@ -131,7 +131,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'trouble-ticket')
   if (accessError) return accessError
 
   await ensureMasterTableOnce().catch(() => {})
@@ -161,7 +161,7 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'trouble-ticket')
   if (accessError) return accessError
 
   await ensureMasterTableOnce().catch(() => {})

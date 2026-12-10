@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
-import { ensureMenuMutation } from '@/lib/access-server'
+import { ensureSettingsPageMutation } from '@/lib/access-server'
 
 type TicketCategory = 'TT' | 'PV'
 type ConfigRow = { id: number; category: TicketCategory; prefix: string; nextNumber: number }
@@ -157,7 +157,7 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'trouble-ticket')
   if (accessError) return accessError
 
   try {

@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { cache } from '@/lib/cache'
-import { ensureMenuMutation, unauthorizedResponse } from '@/lib/access-server'
+import { ensureSettingsPageMutation, unauthorizedResponse } from '@/lib/access-server'
 
 export async function GET() {
   const session = await getSession()
@@ -25,7 +25,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'templates')
   if (accessError) return accessError
 
   try {

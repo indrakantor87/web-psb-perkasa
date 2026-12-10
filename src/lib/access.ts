@@ -515,16 +515,19 @@ function getAccessibleSettingsPages(
     return settingsSet(settingsPages)
   }
 
+  // Manager Pemasaran & Pelayanan mengelola Master Area, Master Paket,
+  // Template WA, dan pengaturan Trouble Ticket. Dicek sebelum cabang NOC agar
+  // akun manager berrole NOC tetap mendapat cakupan penuh.
+  if (isMarketingServiceManager(roleUpper, position, division)) {
+    return settingsSet(['areas', 'packages', 'templates', 'trouble-ticket'])
+  }
+
   if (roleUpper === 'NOC') {
     return settingsSet(['trouble-ticket'])
   }
 
-  // Master Area untuk aktivitas marketing dapat dikelola oleh SPV Penjualan
-  // dan Manager Pemasaran & Pelayanan.
-  if (
-    isSalesSupervisor(roleUpper, position, subdivision, division) ||
-    isMarketingServiceManager(roleUpper, position, division)
-  ) {
+  // Master Area untuk aktivitas marketing dapat dikelola oleh SPV Penjualan.
+  if (isSalesSupervisor(roleUpper, position, subdivision, division)) {
     return settingsSet(['areas'])
   }
 
@@ -562,11 +565,16 @@ export function canMutateSettingsPage(
   if (isReadOnlyRole(roleUpper)) return false
   if (isAdminRole(roleUpper)) return true
 
-  // SPV Penjualan & Manager Pemasaran & Pelayanan dapat mengubah Master Area.
+  // SPV Penjualan dapat mengubah Master Area.
+  if (page === 'areas' && isSalesSupervisor(roleUpper, position, subdivision, division)) {
+    return true
+  }
+
+  // Manager Pemasaran & Pelayanan dapat mengubah Master Area, Master Paket,
+  // Template WA, dan pengaturan Trouble Ticket.
   if (
-    page === 'areas' &&
-    (isSalesSupervisor(roleUpper, position, subdivision, division) ||
-      isMarketingServiceManager(roleUpper, position, division))
+    isMarketingServiceManager(roleUpper, position, division) &&
+    (page === 'areas' || page === 'packages' || page === 'templates' || page === 'trouble-ticket')
   ) {
     return true
   }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { cache } from '@/lib/cache'
 import { getSession } from '@/lib/auth'
-import { ensureMenuMutation } from '@/lib/access-server'
+import { ensureSettingsPageMutation } from '@/lib/access-server'
 
 type PackageRow = {
   id: number
@@ -64,7 +64,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const session = await getSession()
-  const accessError = ensureMenuMutation(session, 'settings')
+  const accessError = ensureSettingsPageMutation(session, 'packages')
   if (accessError) return accessError
 
   try {
