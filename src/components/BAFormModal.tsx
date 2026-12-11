@@ -94,6 +94,23 @@ const PACKAGE_CATALOG = [
 ]
 
 /**
+ * Fallback daftar paket bila API Master Paket (/api/packages) tidak dapat diakses.
+ * Daftar ini mengikuti default Master Paket.
+ */
+const FALLBACK_PACKAGES = ['HOME LITE', 'HOME BASIC', 'HOME STREAM', 'HOME ENTERTAIN', 'HOME SMALL', 'HOME ADVAN']
+
+/**
+ * Menggabungkan daftar paket dari Master Paket dengan paket tiket saat ini agar
+ * paket lama yang tidak ada di Master Paket tetap tampil pada pilihan.
+ */
+function mergePackageOptions(names: string[], current: string) {
+  const list = names.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+  const trimmed = (current || '').trim()
+  if (trimmed && !list.includes(trimmed)) return [trimmed, ...list]
+  return list
+}
+
+/**
  * Mencari paket dari katalog berdasarkan nama paket (case-insensitive, substring).
  */
 function findPackage(packageName: string) {
@@ -142,11 +159,11 @@ function buildInitialData(ticket: TicketLike): BAFormData {
   data.koordinat = ticket.locationMap || ''
   // Service ID otomatis dari nama + tanggal lahir (DDMM), diakhiri @perkasa.net.id
   data.serviceId = generateServiceId(ticket.customerName, ticket.birthDate)
-  // Auto-fill Bandwidth, Biaya Bulanan, dan Total Pembayaran dari katalog paket
+  // Auto-fill Biaya Bulanan dan Total Pembayaran dari katalog paket.
+  // Bandwidth diisi manual oleh CS (belum diambil dari Master Paket).
   const pkg = findPackage(ticket.package || '')
   if (pkg) {
     data.paketLayanan = pkg.name
-    data.bandwidth = pkg.bandwidth
     data.biayaBulanan = pkg.price
     data.totalPembayaran = pkg.price
   }
@@ -212,6 +229,28 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
   const [data, setData] = useState<BAFormData>(() => buildInitialData(ticket))
   const [headerImgError, setHeaderImgError] = useState(false)
   const [asyncKoordinat, setAsyncKoordinat] = useState<{ lat: number; lng: number } | null>(null)
+  const [packageOptions, setPackageOptions] = useState<string[]>(() =>
+    mergePackageOptions(FALLBACK_PACKAGES, ticket.package)
+  )
+
+  // Pilihan Paket Layanan diambil dari Master Paket agar selalu sinkron.
+  useEffect(() => {
+    let mounted = true
+    ;(async () => {
+      try {
+        const res = await fetch('/api/packages')
+        if (!res.ok) throw new Error('Failed to fetch packages')
+        const list = (await res.json()) as Array<{ name?: string }>
+        const names = list.map((pkg) => pkg.name ?? '')
+        if (mounted) setPackageOptions(mergePackageOptions(names, ticket.package))
+      } catch {
+        if (mounted) setPackageOptions(mergePackageOptions(FALLBACK_PACKAGES, ticket.package))
+      }
+    })()
+    return () => {
+      mounted = false
+    }
+  }, [ticket.package])
 
   const rawKoordinat = (data.koordinat ?? '').trim()
 
@@ -252,13 +291,13 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
     setData((prev) => ({ ...prev, [key]: value }))
   }
 
-  // Saat paket layanan dipilih, otomatis isi Bandwidth, Biaya Bulanan, dan Total Pembayaran.
+  // Saat paket layanan dipilih, otomatis isi Biaya Bulanan dan Total Pembayaran.
+  // Bandwidth diisi manual oleh CS.
   const handlePackageChange = (packageName: string) => {
     const pkg = findPackage(packageName)
     setData((prev) => ({
       ...prev,
       paketLayanan: packageName,
-      bandwidth: pkg ? pkg.bandwidth : prev.bandwidth,
       biayaBulanan: pkg ? pkg.price : prev.biayaBulanan,
       totalPembayaran: pkg ? pkg.price : prev.totalPembayaran,
     }))
@@ -405,9 +444,9 @@ export function BAFormModal({ ticket, onClose }: BAFormModalProps) {
                 className="ba-input min-w-0 flex-1 border-b border-dashed border-gray-400 bg-transparent text-[13px] text-gray-900 outline-none focus:border-blue-500"
               >
                 <option value="">-- Pilih Paket --</option>
-                {PACKAGE_CATALOG.map((pkg) => (
-                  <option key={pkg.name} value={pkg.name}>
-                    {pkg.name}
+                {packageOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
               </select>
