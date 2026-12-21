@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2, Loader2, MapPin, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarDays, Camera, CheckCircle2, Loader2, MapPin, RefreshCw } from 'lucide-react'
 import {
   CHECKPOINT_SESSION_LABELS,
   jakartaHour,
@@ -10,6 +10,18 @@ import {
   type FieldAssignmentDTO,
   type FieldCheckpointDTO,
 } from '@/lib/field-checkpoint'
+
+function formatDateKey(key: string) {
+  const [year, month, day] = key.split('-').map(Number)
+  if (!year || !month || !day) return key
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('id-ID', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
 
 function formatTime(iso: string) {
   const date = new Date(iso)
@@ -64,23 +76,27 @@ async function compressImage(file: File, maxSize = 1280, quality = 0.7): Promise
 
 export function FieldCheckpointSales() {
   const [today, setToday] = useState(() => jakartaTodayKey())
+  const [selectedDate, setSelectedDate] = useState(() => jakartaTodayKey())
   const [assignment, setAssignment] = useState<FieldAssignmentDTO | null>(null)
   const [checkpoints, setCheckpoints] = useState<FieldCheckpointDTO[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [hour, setHour] = useState(() => jakartaHour(new Date()))
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
+
+  const isToday = selectedDate === today
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
       const [assignRes, checkRes] = await Promise.all([
-        fetch(`/api/field-assignments?date=${today}`, { cache: 'no-store' }),
-        fetch(`/api/field-checkpoints?date=${today}`, { cache: 'no-store' }),
+        fetch(`/api/field-assignments?date=${selectedDate}`, { cache: 'no-store' }),
+        fetch(`/api/field-checkpoints?date=${selectedDate}`, { cache: 'no-store' }),
       ])
-      if (!assignRes.ok) throw new Error('Gagal memuat penugasan hari ini')
-      if (!checkRes.ok) throw new Error('Gagal memuat check point hari ini')
+      if (!assignRes.ok) throw new Error('Gagal memuat penugasan')
+      if (!checkRes.ok) throw new Error('Gagal memuat check point')
       const assignData: FieldAssignmentDTO[] = await assignRes.json()
       setAssignment(assignData[0] ?? null)
       setCheckpoints(await checkRes.json())
@@ -89,16 +105,24 @@ export function FieldCheckpointSales() {
     } finally {
       setLoading(false)
     }
-  }, [today])
+  }, [selectedDate])
 
   useEffect(() => {
     void load()
   }, [load])
 
+  const sortedCheckpoints = useMemo(() => {
+    const list = [...checkpoints]
+    list.sort((a, b) => {
+      const byTime = a.checkInAt.localeCompare(b.checkInAt)
+      return sortDir === 'asc' ? byTime : -byTime
+    })
+    return list
+  }, [checkpoints, sortDir])
+
   useEffect(() => {
     const timer = setInterval(() => {
-      const nextToday = jakartaTodayKey()
-      setToday((prev) => (prev === nextToday ? prev : nextToday))
+      setToday(jakartaTodayKey())
       setHour(jakartaHour(new Date()))
     }, 60_000)
     return () => clearInterval(timer)
@@ -106,22 +130,6 @@ export function FieldCheckpointSales() {
 
   const checkpointFor = (session: CheckpointSession) =>
     checkpoints.find((item) => item.session === session)
-
-  if (loading) {
-    return (
-      <div className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
-        Memuat data check point...
-      </div>
-    )
-  }
-
-  if (!assignment) {
-    return (
-      <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-        Belum ada penugasan dari SPV untuk hari ini. Hubungi SPV Anda untuk mendapatkan area pagi/sore.
-      </div>
-    )
-  }
 
   return (
     <div className="space-y-4">
@@ -136,43 +144,167 @@ export function FieldCheckpointSales() {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-        <div className="text-xs font-semibold uppercase text-gray-500">Penugasan Hari Ini</div>
-        <div className="mt-1 text-sm text-gray-700 dark:text-gray-200">
-          Area Pagi: <span className="font-semibold">{assignment.areaPagi?.name ?? '-'}</span>
-        </div>
-        <div className="text-sm text-gray-700 dark:text-gray-200">
-          Area Sore: <span className="font-semibold">{assignment.areaSore?.name ?? '-'}</span>
-        </div>
-        {assignment.notes ? (
-          <div className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-            {assignment.notes}
-          </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <CalendarDays className="h-5 w-5 shrink-0 text-gray-500" />
+        <input
+          type="date"
+          value={selectedDate}
+          onChange={(event) => setSelectedDate(event.target.value)}
+          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+        />
+        <span className="text-sm text-gray-500">{formatDateKey(selectedDate)}</span>
+        {!isToday ? (
+          <button
+            type="button"
+            onClick={() => setSelectedDate(today)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+          >
+            Hari Ini
+          </button>
         ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SessionCheckCard
-          session="PAGI"
-          areaName={assignment.areaPagi?.name ?? null}
-          checkpoint={checkpointFor('PAGI')}
-          allowed={hour < 12}
-          onSubmitted={async () => {
-            setSuccess('Check Point Pagi berhasil dikirim')
-            await load()
-          }}
-        />
-        <SessionCheckCard
-          session="SORE"
-          areaName={assignment.areaSore?.name ?? null}
-          checkpoint={checkpointFor('SORE')}
-          allowed={hour >= 12}
-          onSubmitted={async () => {
-            setSuccess('Check Point Sore berhasil dikirim')
-            await load()
-          }}
-        />
-      </div>
+      {loading ? (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
+          Memuat data check point...
+        </div>
+      ) : (
+        <>
+          {assignment ? (
+            <>
+              <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+                <div className="text-xs font-semibold uppercase text-gray-500">
+                  {isToday ? 'Penugasan Hari Ini' : `Penugasan ${formatDateKey(selectedDate)}`}
+                </div>
+                <div className="mt-1 text-sm text-gray-700 dark:text-gray-200">
+                  Area Pagi: <span className="font-semibold">{assignment.areaPagi?.name ?? '-'}</span>
+                </div>
+                <div className="text-sm text-gray-700 dark:text-gray-200">
+                  Area Sore: <span className="font-semibold">{assignment.areaSore?.name ?? '-'}</span>
+                </div>
+                {assignment.notes ? (
+                  <div className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                    {assignment.notes}
+                  </div>
+                ) : null}
+              </div>
+
+              {!isToday ? (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  Ini penugasan tanggal lain (bukan hari ini). Check point hanya dapat dikirim pada tanggal
+                  penugasannya.
+                </div>
+              ) : null}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <SessionCheckCard
+                  session="PAGI"
+                  areaName={assignment.areaPagi?.name ?? null}
+                  checkpoint={checkpointFor('PAGI')}
+                  canSubmit={isToday}
+                  allowed={hour < 12}
+                  onSubmitted={async () => {
+                    setSuccess('Check Point Pagi berhasil dikirim')
+                    await load()
+                  }}
+                />
+                <SessionCheckCard
+                  session="SORE"
+                  areaName={assignment.areaSore?.name ?? null}
+                  checkpoint={checkpointFor('SORE')}
+                  canSubmit={isToday}
+                  allowed={hour >= 12}
+                  onSubmitted={async () => {
+                    setSuccess('Check Point Sore berhasil dikirim')
+                    await load()
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {isToday
+                ? 'Belum ada penugasan dari SPV untuk hari ini. Hubungi SPV Anda untuk mendapatkan area pagi/sore.'
+                : `Belum ada penugasan dari SPV untuk tanggal ${formatDateKey(selectedDate)}.`}
+            </div>
+          )}
+
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+                <CalendarDays className="h-5 w-5 text-gray-500" /> Riwayat Check Point Saya
+              </h2>
+              <select
+                value={sortDir}
+                onChange={(event) => setSortDir(event.target.value as 'desc' | 'asc')}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+              >
+                <option value="desc">Urut: Terbaru</option>
+                <option value="asc">Urut: Terlama</option>
+              </select>
+            </div>
+
+            {sortedCheckpoints.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
+                Belum ada riwayat check point pada tanggal ini.
+              </div>
+            ) : (
+              <div className="max-h-80 overflow-auto rounded-xl border border-gray-200 dark:border-gray-800">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                    <tr>
+                      <th className="px-3 py-2">Tanggal</th>
+                      <th className="px-3 py-2">Sesi</th>
+                      <th className="px-3 py-2">Jam</th>
+                      <th className="px-3 py-2">Area</th>
+                      <th className="px-3 py-2">Koordinat</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                    {sortedCheckpoints.map((checkpoint) => (
+                      <tr key={checkpoint.id} className="bg-white dark:bg-gray-900">
+                        <td className="whitespace-nowrap px-3 py-2 text-gray-700 dark:text-gray-200">
+                          {formatDateKey(checkpoint.date)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              checkpoint.session === 'PAGI'
+                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                            }`}
+                          >
+                            {checkpoint.session === 'PAGI' ? 'Pagi' : 'Sore'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-gray-700 dark:text-gray-200">
+                          {formatTime(checkpoint.checkInAt)}
+                        </td>
+                        <td className="px-3 py-2 text-gray-700 dark:text-gray-200">
+                          {checkpoint.area?.name ?? '-'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-500">
+                          {checkpoint.latitude.toFixed(5)}, {checkpoint.longitude.toFixed(5)}
+                          {checkpoint.hasPhoto ? (
+                            <a
+                              href={checkpoint.photoUrl ?? '#'}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="ml-2 text-blue-600 hover:underline dark:text-blue-400"
+                            >
+                              Foto
+                            </a>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </div>
   )
 }
@@ -181,12 +313,14 @@ function SessionCheckCard({
   session,
   areaName,
   checkpoint,
+  canSubmit,
   allowed,
   onSubmitted,
 }: {
   session: CheckpointSession
   areaName: string | null
   checkpoint?: FieldCheckpointDTO
+  canSubmit: boolean
   allowed: boolean
   onSubmitted: () => void | Promise<void>
 }) {
@@ -253,7 +387,7 @@ function SessionCheckCard({
     }
   }
 
-  const showForm = !checkpoint || recheck
+  const showForm = canSubmit && (!checkpoint || recheck)
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
@@ -272,6 +406,12 @@ function SessionCheckCard({
           </span>
         )}
       </div>
+
+      {!canSubmit ? (
+        <div className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+          Check point hanya dapat dikirim pada tanggal penugasan (hari ini).
+        </div>
+      ) : null}
 
       {checkpoint && !recheck ? (
         <div className="space-y-2 text-xs text-gray-600 dark:text-gray-300">
@@ -292,13 +432,15 @@ function SessionCheckCard({
               Lihat foto
             </a>
           ) : null}
-          <button
-            type="button"
-            onClick={() => setRecheck(true)}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Check Point Ulang
-          </button>
+          {canSubmit ? (
+            <button
+              type="button"
+              onClick={() => setRecheck(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Check Point Ulang
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -336,7 +478,7 @@ function SessionCheckCard({
             <img src={photo} alt="Preview foto check point" className="max-h-40 w-full rounded-lg object-cover" />
           ) : null}
 
-          {!allowed ? (
+          {!allowed && canSubmit ? (
             <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               {label.label} hanya dapat dilakukan {label.timeRange}.
             </div>

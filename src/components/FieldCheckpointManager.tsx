@@ -72,6 +72,7 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
   const [mapMarketing, setMapMarketing] = useState('')
   const [mapSession, setMapSession] = useState<'' | CheckpointSession>('')
   const [mapDay, setMapDay] = useState('')
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
 
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<FieldAssignmentDTO | null>(null)
@@ -163,6 +164,17 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
       }),
     [monthCheckpoints, mapMarketing, mapSession, mapDay]
   )
+
+  const sortedCheckpoints = useMemo(() => {
+    const list = [...mapCheckpoints]
+    list.sort((a, b) => {
+      const byDate = a.date.localeCompare(b.date)
+      if (byDate !== 0) return sortDir === 'asc' ? byDate : -byDate
+      const byTime = a.checkInAt.localeCompare(b.checkInAt)
+      return sortDir === 'asc' ? byTime : -byTime
+    })
+    return list
+  }, [mapCheckpoints, sortDir])
 
   const marketingFilterOptions = useMemo(() => {
     const names = new Map<string, string>()
@@ -391,7 +403,7 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
           </div>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <select
             value={mapMarketing}
             onChange={(event) => setMapMarketing(event.target.value)}
@@ -427,6 +439,14 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
                 {formatDateKey(day)}
               </option>
             ))}
+          </select>
+          <select
+            value={sortDir}
+            onChange={(event) => setSortDir(event.target.value as 'desc' | 'asc')}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+          >
+            <option value="desc">Urut: Tanggal Terbaru</option>
+            <option value="asc">Urut: Tanggal Terlama</option>
           </select>
         </div>
 
@@ -465,7 +485,7 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {mapCheckpoints.map((checkpoint) => (
+                {sortedCheckpoints.map((checkpoint) => (
                   <tr key={checkpoint.id} className="bg-white dark:bg-gray-900">
                     <td className="whitespace-nowrap px-3 py-2 text-gray-700 dark:text-gray-200">
                       {formatDateKey(checkpoint.date)}
