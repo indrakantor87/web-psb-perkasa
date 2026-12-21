@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, FileInput, List, Settings, ChevronDown, ChevronRight, Ban, Wifi, MapPinned, ClipboardList, Wrench, Boxes } from 'lucide-react'
+import { LayoutDashboard, FileInput, List, Settings, ChevronDown, ChevronRight, Ban, Wifi, MapPinned, MapPin, ClipboardList, Wrench, Boxes } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useState, useEffect } from 'react'
 import { useTheme } from 'next-themes'
@@ -31,6 +31,7 @@ export function Sidebar({ mobile, onClose, collapsed, user, onExpand }: { mobile
     ...(canShowMenuInNavigation(user?.role, 'input', user?.position, user?.subdivision, user?.division) ? [{ href: getMenuHref('input', roleDivision), label: 'Input PSB', icon: FileInput }] : []),
     ...(canAccessMenu(user?.role, 'list') ? [{ href: getMenuHref('list', roleDivision), label: 'List Data', icon: List }] : []),
     ...(canAccessMenu(user?.role, 'marketing-activities', user?.position, user?.subdivision) ? [{ href: getMenuHref('marketing-activities', roleDivision), label: 'Aktivitas Marketing', icon: ClipboardList }] : []),
+    ...(canAccessMenu(user?.role, 'checkpoint', user?.position, user?.subdivision, user?.division) ? [{ href: getMenuHref('checkpoint', roleDivision), label: 'Check Point', icon: MapPin }] : []),
     ...(canAccessMenu(user?.role, 'daily-activity', user?.position, user?.subdivision) ? [{ href: '/daily-activity', label: 'Daily Activity', icon: ClipboardList }] : []),
     ...(canAccessMenu(user?.role, 'inventory', user?.position, user?.subdivision, user?.division) ? [{ href: '/inventory', label: 'Inventory', icon: Boxes }] : []),
     ...(canShowMenuInNavigation(user?.role, 'cs-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/cs-report', label: 'Laporan', icon: ClipboardList }] : []),

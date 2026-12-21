@@ -5,6 +5,8 @@ export type AppMenuKey =
   | 'input'
   | 'list'
   | 'marketing-activities'
+  | 'checkpoint'
+  | 'prospects'
   | 'daily-activity'
   | 'isolir'
   | 'dismantle'
@@ -223,6 +225,8 @@ export function getMenuDataDivision(menu: AppMenuKey, perspectiveDivision?: stri
   switch (menu) {
     case 'input':
     case 'marketing-activities':
+    case 'checkpoint':
+    case 'prospects':
       return 'PENJUALAN'
     case 'list':
       if (division === 'CS_ADMIN' || division === 'NOC_TROUBLESHOOTS' || division === 'PENJUALAN') return division
@@ -262,6 +266,10 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return `/list?division=${division}`
     case 'marketing-activities':
       return `/marketing-activities?division=${division}`
+    case 'checkpoint':
+      return '/checkpoint'
+    case 'prospects':
+      return '/prospects'
     case 'daily-activity':
       return '/daily-activity'
     case 'isolir':
@@ -407,7 +415,7 @@ function getAccessibleMenus(
   } else if (roleUpper === 'OPERASIONAL') {
     menus = menuSet(['dashboard', 'list', 'trouble-ticket', 'odp', 'dismantle', 'isolir'])
   } else if (roleUpper === 'MARKETING') {
-    menus = menuSet(['input', 'list', 'marketing-activities', 'isolir', 'dismantle', 'odp', 'trouble-ticket', 'hr'])
+    menus = menuSet(['input', 'list', 'marketing-activities', 'checkpoint', 'prospects', 'isolir', 'dismantle', 'odp', 'trouble-ticket', 'hr'])
   } else if (roleUpper === 'CS' || roleUpper === 'ADMIN_CS') {
     menus = menuSet(['dashboard', 'input', 'list', 'isolir', 'dismantle', 'odp', 'trouble-ticket', 'cs-report'])
   } else if (roleUpper === 'NOC') {
@@ -441,10 +449,14 @@ function getAccessibleMenus(
     // Creator, Penjualan) hanya lewat satu menu khusus ini.
     for (const reportMenu of REPORT_MENU_KEYS) menus.add(reportMenu)
     menus.add('manager-reports')
+    menus.add('checkpoint')
+    menus.add('prospects')
   }
   if (isSalesSupervisor(roleUpper, position, subdivision, division)) {
     menus.add('dashboard')
     menus.add('sales-report')
+    menus.add('checkpoint')
+    menus.add('prospects')
   }
   // Semua role dapat membuka halaman Absensi; cakupan datanya dibatasi ke akun
   // yang login, kecuali Developer/Priority/Admin/HR (lihat canAccessHrEmployees).
@@ -609,6 +621,12 @@ export function canMutateMenu(
       return roleUpper === 'CS' || roleUpper === 'ADMIN_CS' || roleUpper === 'NOC' || isTechnicianRole(roleUpper)
     case 'marketing-activities':
       return roleUpper === 'MARKETING'
+    case 'checkpoint':
+      return (
+        roleUpper === 'MARKETING' ||
+        isSalesSupervisor(roleUpper, position, subdivision, division) ||
+        isMarketingServiceManager(roleUpper, position, division)
+      )
     case 'isolir':
       return roleUpper === 'CS' || roleUpper === 'ADMIN_CS' || roleUpper === 'FINANCE'
     case 'dismantle':
@@ -681,6 +699,62 @@ export function canUseAdminIsolationDismantleScope(role: string | null | undefin
 
 export function canMutateMarketingActivities(role: string | null | undefined) {
   return isAdminRole(role) || normalizeRole(role) === 'MARKETING'
+}
+
+/**
+ * Role yang boleh membuat/mengubah penugasan Check Point Marketing Lapangan.
+ * SPV Penjualan dan Manager Pemasaran & Pelayanan.
+ */
+export function canManageFieldAssignments(
+  role?: string | null,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  return (
+    isSalesSupervisor(role, position, subdivision, division) ||
+    isMarketingServiceManager(role, position, division)
+  )
+}
+
+/**
+ * Role yang boleh melihat penugasan & rekap Check Point: SPV Penjualan,
+ * Manager Pemasaran & Pelayanan, serta Marketing (sales) untuk data miliknya.
+ */
+export function canViewFieldCheckpoints(
+  role?: string | null,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  return (
+    canManageFieldAssignments(role, position, subdivision, division) ||
+    normalizeRole(role) === 'MARKETING'
+  )
+}
+
+/** Hanya role MARKETING (sales lapangan) yang melakukan check-in. */
+export function canSubmitFieldCheckpoint(role?: string | null) {
+  return normalizeRole(role) === 'MARKETING'
+}
+
+/**
+ * Role yang boleh melihat Database Prospek: SPV Penjualan,
+ * Manager Pemasaran & Pelayanan, serta Marketing (sales) untuk data miliknya.
+ * Mengikuti aturan akses Check Point karena satu domain.
+ */
+export function canViewFieldProspects(
+  role?: string | null,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  return canViewFieldCheckpoints(role, position, subdivision, division)
+}
+
+/** Hanya role MARKETING (sales lapangan) yang menginput prospek. */
+export function canSubmitFieldProspect(role?: string | null) {
+  return normalizeRole(role) === 'MARKETING'
 }
 
 /**

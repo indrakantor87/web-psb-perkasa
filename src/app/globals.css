@@ -83,6 +83,13 @@ body {
   color: var(--ink);
 }
 
+/* Isolasi stacking context peta Leaflet agar pane/control ber-z-index tinggi
+   tidak menimpa elemen di atasnya seperti dropdown menu header. */
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0;
+}
+
 .mp-clamp-3 {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -177,7 +184,8 @@ body {
   display: inline-block;
   overflow: hidden;
   white-space: nowrap;
-  max-width: 5rem; /* 80px — cukup untuk label pendek, label panjang akan marquee */
+  max-width: 9rem; /* 144px — muat label menengah; label panjang akan marquee */
+  min-width: 0; /* boleh menyusut saat ruang nav sempit agar menu tetap 1 baris */
   vertical-align: middle;
 }
 
