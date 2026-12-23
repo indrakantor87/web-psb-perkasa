@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Camera, CheckCircle2, Loader2, MapPin, RefreshCw } from 'lucide-react'
+import { CalendarDays, Camera, CheckCircle2, Loader2, MapPin, RefreshCw, X } from 'lucide-react'
 import {
   CHECKPOINT_SESSION_LABELS,
   jakartaHour,
@@ -84,6 +84,7 @@ export function FieldCheckpointSales() {
   const [success, setSuccess] = useState<string | null>(null)
   const [hour, setHour] = useState(() => jakartaHour(new Date()))
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null)
 
   const isToday = selectedDate === today
 
@@ -203,6 +204,7 @@ export function FieldCheckpointSales() {
                   checkpoint={checkpointFor('PAGI')}
                   canSubmit={isToday}
                   allowed={hour < 12}
+                  onViewPhoto={setPhotoPreview}
                   onSubmitted={async () => {
                     setSuccess('Check Point Pagi berhasil dikirim')
                     await load()
@@ -214,6 +216,7 @@ export function FieldCheckpointSales() {
                   checkpoint={checkpointFor('SORE')}
                   canSubmit={isToday}
                   allowed={hour >= 12}
+                  onViewPhoto={setPhotoPreview}
                   onSubmitted={async () => {
                     setSuccess('Check Point Sore berhasil dikirim')
                     await load()
@@ -286,14 +289,13 @@ export function FieldCheckpointSales() {
                         <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-500">
                           {checkpoint.latitude.toFixed(5)}, {checkpoint.longitude.toFixed(5)}
                           {checkpoint.hasPhoto ? (
-                            <a
-                              href={checkpoint.photoUrl ?? '#'}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => setPhotoPreview(checkpoint.photoUrl)}
                               className="ml-2 text-blue-600 hover:underline dark:text-blue-400"
                             >
                               Foto
-                            </a>
+                            </button>
                           ) : null}
                         </td>
                       </tr>
@@ -305,6 +307,29 @@ export function FieldCheckpointSales() {
           </section>
         </>
       )}
+
+      {photoPreview ? (
+        <div
+          className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setPhotoPreview(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setPhotoPreview(null)}
+            className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+            aria-label="Tutup foto"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photoPreview}
+            alt="Foto check point"
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-[85vh] max-w-full rounded-lg object-contain"
+          />
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -315,6 +340,7 @@ function SessionCheckCard({
   checkpoint,
   canSubmit,
   allowed,
+  onViewPhoto,
   onSubmitted,
 }: {
   session: CheckpointSession
@@ -322,6 +348,7 @@ function SessionCheckCard({
   checkpoint?: FieldCheckpointDTO
   canSubmit: boolean
   allowed: boolean
+  onViewPhoto: (url: string | null) => void
   onSubmitted: () => void | Promise<void>
 }) {
   const [notes, setNotes] = useState('')
@@ -423,14 +450,13 @@ function SessionCheckCard({
             Koordinat: {checkpoint.latitude.toFixed(6)}, {checkpoint.longitude.toFixed(6)}
           </div>
           {checkpoint.photoUrl ? (
-            <a
-              href={checkpoint.photoUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-block text-blue-600 hover:underline dark:text-blue-400"
+            <button
+              type="button"
+              onClick={() => onViewPhoto(checkpoint.photoUrl)}
+              className="inline-block text-left text-blue-600 hover:underline dark:text-blue-400"
             >
               Lihat foto
-            </a>
+            </button>
           ) : null}
           {canSubmit ? (
             <button

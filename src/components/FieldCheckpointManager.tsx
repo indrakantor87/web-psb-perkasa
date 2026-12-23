@@ -82,6 +82,7 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
   const [formNotes, setFormNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null)
 
   const loadDay = useCallback(async () => {
     setLoadingDay(true)
@@ -513,14 +514,13 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-500">
                       {checkpoint.latitude.toFixed(5)}, {checkpoint.longitude.toFixed(5)}
                       {checkpoint.hasPhoto ? (
-                        <a
-                          href={checkpoint.photoUrl ?? '#'}
-                          target="_blank"
-                          rel="noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => setPhotoPreview(checkpoint.photoUrl)}
                           className="ml-2 text-blue-600 hover:underline dark:text-blue-400"
                         >
                           Foto
-                        </a>
+                        </button>
                       ) : null}
                     </td>
                   </tr>
@@ -644,6 +644,29 @@ export function FieldCheckpointManager({ readOnly = false }: { readOnly?: boolea
               </button>
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {photoPreview ? (
+        <div
+          className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setPhotoPreview(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setPhotoPreview(null)}
+            className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+            aria-label="Tutup foto"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photoPreview}
+            alt="Foto check point"
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-[85vh] max-w-full rounded-lg object-contain"
+          />
         </div>
       ) : null}
     </div>
