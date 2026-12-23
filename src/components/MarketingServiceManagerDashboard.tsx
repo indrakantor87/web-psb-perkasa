@@ -435,17 +435,16 @@ export function MarketingServiceManagerDashboard({
           icon: Clapperboard,
           tone: 'violet' as const,
           primaryLabel: 'Konten Produksi',
-          primaryValue: formatNumber(data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled),
+          primaryValue: formatNumber(data.serviceMetrics.contentPublished),
           secondaryLabel: 'Dipublikasi',
-          secondaryValue: formatNumber(data.serviceMetrics.contentPublished),
-          tertiaryLabel: 'Tepat Waktu',
+          secondaryValue: formatNumber(data.serviceMetrics.contentScheduled),
+          tertiaryLabel: 'Diposting',
           tertiaryValue: percent(
-            data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled > 0
-              ? (data.serviceMetrics.contentPublished /
-                  (data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled)) * 100
+            data.serviceMetrics.contentPublished > 0
+              ? (data.serviceMetrics.contentScheduled / data.serviceMetrics.contentPublished) * 100
               : 0
           ),
-          subtext: `Terjadwal: ${formatNumber(data.serviceMetrics.contentScheduled)} | Leads: ${formatNumber(data.serviceMetrics.digitalLeads)}`,
+          subtext: `Produksi: ${formatNumber(data.serviceMetrics.contentPublished)} | Posting: ${formatNumber(data.serviceMetrics.contentScheduled)} | Leads: ${formatNumber(data.serviceMetrics.digitalLeads)}`,
           chartData: buildChartData('content'),
         },
       ]
@@ -561,23 +560,21 @@ export function MarketingServiceManagerDashboard({
               icon={Clapperboard}
               tone="violet"
               mainLabel="Konten"
-              mainValue={`${formatNumber(data.serviceMetrics.contentPublished)} / ${formatNumber(data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled)}`}
+              mainValue={formatNumber(data.serviceMetrics.contentPublished)}
               secondaryLabel="Posting"
               secondaryValue={formatNumber(data.serviceMetrics.contentScheduled)}
               progress={
-                data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled > 0
-                  ? (data.serviceMetrics.contentPublished /
-                      (data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled)) * 100
+                data.serviceMetrics.contentPublished > 0
+                  ? (data.serviceMetrics.contentScheduled / data.serviceMetrics.contentPublished) * 100
                   : 0
               }
-              progressLabel="dari target"
+              progressLabel="diposting"
               trendPercent={
-                data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled > 0
-                  ? (data.serviceMetrics.contentPublished /
-                      (data.serviceMetrics.contentPublished + data.serviceMetrics.contentScheduled)) * 100
+                data.serviceMetrics.contentPublished > 0
+                  ? (data.serviceMetrics.contentScheduled / data.serviceMetrics.contentPublished) * 100
                   : 0
               }
-              trendLabel="dari target"
+              trendLabel="diposting"
               trendUp={true}
               trendGood={true}
             />

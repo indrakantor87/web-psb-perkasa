@@ -286,12 +286,16 @@ export async function GET(req: Request) {
       WHERE "requestDate" >= ${periodStart} AND "requestDate" < ${periodEnd}
       GROUP BY 1
     `).catch(() => []),
-    prisma.contentCalendar.count({
-      where: { status: 'PUBLISHED', publishDate: { gte: periodStart, lt: periodEnd } },
-    }).catch(() => 0),
-    prisma.contentCalendar.count({
-      where: { status: 'SCHEDULED', publishDate: { gte: periodStart, lt: periodEnd } },
-    }).catch(() => 0),
+    prisma.$queryRaw<Array<{ total: number }>>(PrismaSql.sql`
+      SELECT COALESCE(SUM(COALESCE("posterProduksi", 0) + COALESCE("videoProduksi", 0)), 0)::int AS total
+      FROM "digital_creator_reports"
+      WHERE "date" >= ${periodStart} AND "date" < ${periodEnd}
+    `).catch(() => []),
+    prisma.$queryRaw<Array<{ total: number }>>(PrismaSql.sql`
+      SELECT COALESCE(SUM(COALESCE("posterPosting", 0) + COALESCE("videoPosting", 0)), 0)::int AS total
+      FROM "digital_creator_reports"
+      WHERE "date" >= ${periodStart} AND "date" < ${periodEnd}
+    `).catch(() => []),
     prisma.digitalLead.count({ where: { createdAt: { gte: periodStart, lt: periodEnd } } }).catch(() => 0),
     prisma.$queryRaw<Array<{ subdivision: string; total: number; done: number }>>(PrismaSql.sql`
       SELECT
@@ -344,10 +348,13 @@ export async function GET(req: Request) {
       GROUP BY 1 ORDER BY 1
     `).catch(() => []),
     prisma.$queryRaw<DailyCountRow[]>(PrismaSql.sql`
-      SELECT TO_CHAR("publishDate" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS date,
-        COUNT(*)::int AS count
-      FROM "ContentCalendar"
-      WHERE "publishDate" >= ${trendStart} AND "publishDate" < ${trendEnd} AND "status" = 'PUBLISHED'
+      SELECT TO_CHAR("date" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS date,
+        COALESCE(SUM(
+          COALESCE("posterProduksi", 0) + COALESCE("videoProduksi", 0) +
+          COALESCE("posterPosting", 0) + COALESCE("videoPosting", 0)
+        ), 0)::int AS count
+      FROM "digital_creator_reports"
+      WHERE "date" >= ${trendStart} AND "date" < ${trendEnd}
       GROUP BY 1 ORDER BY 1
     `).catch(() => []),
     prisma.$queryRaw<Array<{ month: number; count: number }>>(PrismaSql.sql`
@@ -464,8 +471,8 @@ export async function GET(req: Request) {
   const psbRequested = managerDashboardData?.[0] ?? 0
   const openTroubleTickets = managerDashboardData?.[1] ?? 0
   const serviceTicketStatusRows: ServiceTicketStatusRow[] = managerDashboardData?.[2] ?? []
-  const contentPublished = managerDashboardData?.[3] ?? 0
-  const contentScheduled = managerDashboardData?.[4] ?? 0
+  const contentPublished = Number((managerDashboardData?.[3] as Array<{ total: number }> | undefined)?.[0]?.total ?? 0)
+  const contentScheduled = Number((managerDashboardData?.[4] as Array<{ total: number }> | undefined)?.[0]?.total ?? 0)
   const digitalLeads = managerDashboardData?.[5] ?? 0
   const serviceSubdivisionRows: ServiceSubdivisionRow[] = managerDashboardData?.[6] ?? []
   const recentServiceActivities: RecentServiceActivityRow[] = managerDashboardData?.[7] ?? []
@@ -953,9 +960,9 @@ export async function GET(req: Request) {
         detail: 'Trouble ticket yang belum ditutup',
       },
       {
-        category: 'Konten belum tayang',
-        count: contentScheduled,
-        detail: 'Konten terjadwal pada periode ini',
+        category: 'Konten belum diposting',
+        count: Math.max(0, contentPublished - contentScheduled),
+        detail: 'Konten yang diproduksi namun belum diposting pada periode ini',
       },
     ].filter((item) => item.count > 0)
 
@@ -1000,7 +1007,7 @@ export async function GET(req: Request) {
       yearlyCustomersByMarketingMonths: yearMonthLabels,
       reportProgress,
       risks: managerRisks,
-      execSummary: `Periode ${periodLabel}: ${psbInstalled} PSB terpasang dari ${psbRequested} permohonan; ${ttClosed} gangguan diselesaikan; availability jaringan ${availability.availabilityPercent.toFixed(1)}%; ${contentPublished} konten tayang dan ${digitalLeads} leads digital.`,
+      execSummary: `Periode ${periodLabel}: ${psbInstalled} PSB terpasang dari ${psbRequested} permohonan; ${ttClosed} gangguan diselesaikan; availability jaringan ${availability.availabilityPercent.toFixed(1)}%; ${contentPublished} konten diproduksi, ${contentScheduled} diposting, dan ${digitalLeads} leads digital.`,
     })
   }
 

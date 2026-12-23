@@ -466,9 +466,6 @@ export default async function DashboardPage({
     const creatorClause = creatorRole
       ? PrismaSql.sql`AND "createdById" = ${creatorOwnerId}`
       : PrismaSql.sql``
-    const creatorContentClause = creatorRole
-      ? PrismaSql.sql`AND "creatorId" = ${creatorOwnerId}`
-      : PrismaSql.sql``
     const creatorAnalyticsClause = creatorRole
       ? PrismaSql.sql`AND ("contentId" IN (SELECT "id" FROM "ContentCalendar" WHERE "creatorId" = ${creatorOwnerId}) OR "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "createdById" = ${creatorOwnerId}))`
       : PrismaSql.sql``
@@ -1058,21 +1055,19 @@ export default async function DashboardPage({
           analyticsSummaryRows,
         ] = await Promise.all([
           prisma.$queryRaw<Array<{ total: number }>>(PrismaSql.sql`
-            SELECT COUNT(*)::int AS total
-            FROM "ContentCalendar"
-            WHERE "createdAt" >= ${startDate}
-              AND "createdAt" < ${endDate}
-              ${creatorContentClause}
-          `),
+            SELECT COALESCE(SUM(COALESCE("posterProduksi", 0) + COALESCE("videoProduksi", 0)), 0)::int AS total
+            FROM "digital_creator_reports"
+            WHERE "date" >= ${startDate}
+              AND "date" < ${endDate}
+              ${creatorClause}
+          `).catch(() => [{ total: 0 }]),
           prisma.$queryRaw<Array<{ total: number }>>(PrismaSql.sql`
-            SELECT COUNT(*)::int AS total
-            FROM "ContentCalendar"
-            WHERE "status" = 'PUBLISHED'
-              AND "publishDate" IS NOT NULL
-              AND "publishDate" >= ${startDate}
-              AND "publishDate" < ${endDate}
-              ${creatorContentClause}
-          `),
+            SELECT COALESCE(SUM(COALESCE("posterPosting", 0) + COALESCE("videoPosting", 0)), 0)::int AS total
+            FROM "digital_creator_reports"
+            WHERE "date" >= ${startDate}
+              AND "date" < ${endDate}
+              ${creatorClause}
+          `).catch(() => [{ total: 0 }]),
           prisma.$queryRaw<Array<{ total: number }>>(PrismaSql.sql`
             SELECT COUNT(*)::int AS total
             FROM "Campaign"
@@ -1080,14 +1075,14 @@ export default async function DashboardPage({
               AND COALESCE("endDate", ${endDate}) >= ${startDate}
               AND "status" = 'ACTIVE'
               ${creatorClause}
-          `),
+          `).catch(() => [{ total: 0 }]),
           prisma.$queryRaw<Array<{ total: number }>>(PrismaSql.sql`
             SELECT COUNT(*)::int AS total
             FROM "DigitalLead"
             WHERE "createdAt" >= ${startDate}
               AND "createdAt" < ${endDate}
               ${creatorClause}
-          `),
+          `).catch(() => [{ total: 0 }]),
           prisma.$queryRaw<Array<{ total: number }>>(PrismaSql.sql`
             SELECT COUNT(*)::int AS total
             FROM "DigitalLead"
@@ -1095,7 +1090,7 @@ export default async function DashboardPage({
               AND "updatedAt" >= ${startDate}
               AND "updatedAt" < ${endDate}
               ${creatorClause}
-          `),
+          `).catch(() => [{ total: 0 }]),
           prisma.$queryRaw<
             Array<{
               reach: number
@@ -1113,7 +1108,7 @@ export default async function DashboardPage({
             WHERE "date" >= ${startDate}
               AND "date" < ${endDate}
               ${creatorAnalyticsClause}
-          `),
+          `).catch(() => [{ reach: 0, impressions: 0, clicks: 0, engagement: 0 }]),
         ])
         const analyticsSummary = analyticsSummaryRows[0] ?? {
           reach: 0,
@@ -1125,8 +1120,8 @@ export default async function DashboardPage({
         const convertedCount = Number(leadsConverted[0]?.total || 0)
         const conversionRate = leadCount > 0 ? (convertedCount / leadCount) * 100 : 0
         focusedDivisionKpis = [
-          { label: 'Konten Dibuat', value: Number(contentCreated[0]?.total || 0), hint: 'Output content calendar pada periode ini' },
-          { label: 'Konten Publish', value: Number(contentPublished[0]?.total || 0), hint: 'Konten published sesuai jadwal periode ini' },
+          { label: 'Konten Dibuat', value: Number(contentCreated[0]?.total || 0), hint: 'Total konten diproduksi (poster + video) pada periode ini' },
+          { label: 'Konten Publish', value: Number(contentPublished[0]?.total || 0), hint: 'Konten yang sudah diposting pada periode ini' },
           { label: 'Campaign Aktif', value: Number(activeCampaigns[0]?.total || 0), hint: 'Campaign yang overlap dengan periode laporan' },
           { label: 'Leads Masuk', value: leadCount, hint: 'Leads baru dari channel digital' },
           { label: 'Lead Converted', value: convertedCount, hint: `Conversion rate ${formatPercent(conversionRate)}` },
