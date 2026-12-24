@@ -15,7 +15,7 @@ type TroubleTicketRow = {
   ticketCode: string | null
   ticketPrefix: string | null
   ticketNumber: number | null
-  category?: 'TT' | 'PV' | string | null
+  category?: 'TT' | 'PV' | 'TJ' | string | null
   periodMonth?: number | null
   periodYear?: number | null
   customerName: string
@@ -52,7 +52,7 @@ type OdpOption = {
 }
 
 type TroubleTicketCreatePayload = {
-  category: 'TT' | 'PV'
+  category: 'TT' | 'PV' | 'TJ'
   ticketCode: string
   customerName: string
   user: string
@@ -100,11 +100,12 @@ const DEFAULT_PROBLEM_CATEGORIES = [
   'LAINNYA',
 ] as const
 
-const DEFAULT_SLA_DAYS: Record<string, number> = { EMERGENCY: 1, MAJOR: 3, MINOR: 7, PREVENTIVE: 10 }
+const DEFAULT_SLA_DAYS: Record<string, number> = { EMERGENCY: 1, MAJOR: 3, MINOR: 7, PREVENTIVE: 10, JALUR: 3 }
 
 function normalizeCategory(input: unknown) {
   const c = String(input ?? '').trim().toUpperCase()
   if (c === 'PV') return 'PV'
+  if (c === 'TJ') return 'TJ'
   return 'TT'
 }
 
@@ -303,6 +304,7 @@ function getTroubleshootsTypeMeta(type: string) {
   if (t === 'MAJOR') return { label: 'TT_MA', Icon: AlertTriangle, iconClass: 'text-yellow-500' }
   if (t === 'MINOR') return { label: 'TT_MI', Icon: ArrowRight, iconClass: 'text-green-500' }
   if (t === 'PREVENTIVE') return { label: 'PV', Icon: ArrowRight, iconClass: 'text-blue-500' }
+  if (t === 'JALUR') return { label: 'TJ', Icon: ArrowRight, iconClass: 'text-orange-500' }
   return { label: `TT_${t || 'NA'}`, Icon: AlertTriangle, iconClass: 'text-gray-400' }
 }
 
@@ -451,7 +453,7 @@ export function TroubleTicketView({
     sn: '',
   })
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [editingCategory, setEditingCategory] = useState<'TT' | 'PV'>('TT')
+  const [editingCategory, setEditingCategory] = useState<'TT' | 'PV' | 'TJ'>('TT')
   const [editForm, setEditForm] = useState<TroubleTicketEditPayload>({
     customerName: '',
     user: '',
@@ -731,7 +733,12 @@ export function TroubleTicketView({
         if (normalizeTypeKey(prev.type) !== 'PREVENTIVE') return { ...prev, type: 'PREVENTIVE' }
         return prev
       }
-      if (normalizeTypeKey(prev.type) === 'PREVENTIVE') return { ...prev, type: '' }
+      if (prev.category === 'TJ') {
+        if (normalizeTypeKey(prev.type) !== 'JALUR') return { ...prev, type: 'JALUR' }
+        return prev
+      }
+      const typeKey = normalizeTypeKey(prev.type)
+      if (typeKey === 'PREVENTIVE' || typeKey === 'JALUR') return { ...prev, type: '' }
       return prev
     })
   }, [form.category])
@@ -835,19 +842,22 @@ export function TroubleTicketView({
 
   const openEdit = (row: TroubleTicketRow) => {
     setEditingId(row.id)
-    const inferredCategory =
-      normalizeCategory(row.category) === 'PV' ||
-      (String(row.ticketCode ?? '').trim().toUpperCase().startsWith('PV/')) ||
-      normalizeTypeKey(row.type) === 'PREVENTIVE'
+    const code = String(row.ticketCode ?? '').trim().toUpperCase()
+    const typeKey = normalizeTypeKey(row.type)
+    const categoryKey = normalizeCategory(row.category)
+    const inferredCategory: 'TT' | 'PV' | 'TJ' =
+      categoryKey === 'PV' || code.startsWith('PV/') || typeKey === 'PREVENTIVE'
         ? 'PV'
-        : 'TT'
+        : categoryKey === 'TJ' || code.startsWith('TJ/') || typeKey === 'JALUR'
+          ? 'TJ'
+          : 'TT'
     setEditingCategory(inferredCategory)
     setEditForm({
       customerName: row.customerName || '',
       user: row.user || '',
       waNumber: row.waNumber || '',
       mapsUrl: row.mapsUrl || '',
-      type: inferredCategory === 'PV' ? 'PREVENTIVE' : normalizeTypeKey(row.type),
+      type: inferredCategory === 'PV' ? 'PREVENTIVE' : inferredCategory === 'TJ' ? 'JALUR' : typeKey,
       ont: String(row.ont ?? '').trim(),
       paket: String(row.paket ?? '').trim(),
       problemCategory: String(row.problemCategory ?? '').trim(),
@@ -869,11 +879,13 @@ export function TroubleTicketView({
       const normalizedType =
         editingCategory === 'PV'
           ? 'PREVENTIVE'
-          : typeKey === 'PREVENTIVE'
-            ? (() => {
-                throw new Error('Kategori Trouble Ticket tidak bisa memilih type Preventive')
-              })()
-            : typeKey
+          : editingCategory === 'TJ'
+            ? 'JALUR'
+            : typeKey === 'PREVENTIVE' || typeKey === 'JALUR'
+              ? (() => {
+                  throw new Error('Kategori Trouble Ticket tidak bisa memilih type Preventive atau Jalur')
+                })()
+              : typeKey
       const payload = {
         customerName: editForm.customerName.trim(),
         user: editForm.user.trim(),
@@ -2205,10 +2217,11 @@ export function TroubleTicketView({
                   <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Kategori</span>
                   <select
                     value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value as 'TT' | 'PV' })}
+                    onChange={(e) => setForm({ ...form, category: e.target.value as 'TT' | 'PV' | 'TJ' })}
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   >
                     <option value="TT">Trouble Ticket (TT)</option>
+                    <option value="TJ">Trouble Jalur (TJ)</option>
                     <option value="PV">Preventive (PV)</option>
                   </select>
                 </div>
@@ -2250,13 +2263,15 @@ export function TroubleTicketView({
                   <select
                     value={form.type}
                     onChange={(e) => setForm({ ...form, type: e.target.value })}
-                    disabled={form.category === 'PV'}
+                    disabled={form.category === 'PV' || form.category === 'TJ'}
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   >
                     <option value="">Pilih type...</option>
                     {(form.category === 'PV'
                       ? ['PREVENTIVE']
-                      : slaTypes.filter((t) => normalizeTypeKey(t) !== 'PREVENTIVE')
+                      : form.category === 'TJ'
+                        ? ['JALUR']
+                        : slaTypes.filter((t) => normalizeTypeKey(t) !== 'PREVENTIVE' && normalizeTypeKey(t) !== 'JALUR')
                     ).map((t) => (
                       <option key={t} value={t}>
                         {formatTypeLabel(t)}
@@ -2437,12 +2452,15 @@ export function TroubleTicketView({
                   <select
                     value={editForm.type}
                     onChange={(e) => setEditForm({ ...editForm, type: e.target.value })}
+                    disabled={editingCategory === 'PV' || editingCategory === 'TJ'}
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   >
                     <option value="">Pilih type...</option>
                     {(editingCategory === 'PV'
                       ? ['PREVENTIVE']
-                      : slaTypes.filter((t) => normalizeTypeKey(t) !== 'PREVENTIVE')
+                      : editingCategory === 'TJ'
+                        ? ['JALUR']
+                        : slaTypes.filter((t) => normalizeTypeKey(t) !== 'PREVENTIVE' && normalizeTypeKey(t) !== 'JALUR')
                     ).map((t) => (
                       <option key={t} value={t}>
                         {formatTypeLabel(t)}

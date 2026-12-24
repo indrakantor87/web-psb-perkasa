@@ -54,7 +54,7 @@ async function ensureTroubleTicketTable() {
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "TroubleTicket_resolutionAction_idx" ON "TroubleTicket"("resolutionAction");`)
 }
 
-type TicketCategory = 'TT' | 'PV'
+type TicketCategory = 'TT' | 'PV' | 'TJ'
 type IdCfg = { prefix: string; nextNumber: number }
 
 function normalizeTypeKey(type: unknown) {
@@ -88,11 +88,14 @@ async function ensureIdConfig() {
 function normalizeCategory(input: unknown): TicketCategory {
   const raw = String(input ?? '').trim().toUpperCase()
   if (raw === 'PV') return 'PV'
+  if (raw === 'TJ') return 'TJ'
   return 'TT'
 }
 
 function defaultPrefixForCategory(category: TicketCategory) {
-  return category === 'PV' ? 'PV/PKN/' : 'TT/PKN/'
+  if (category === 'PV') return 'PV/PKN/'
+  if (category === 'TJ') return 'TJ/PKN/'
+  return 'TT/PKN/'
 }
 
 function normalizePrefix(category: TicketCategory, input: unknown) {
@@ -122,13 +125,19 @@ function periodKey(month: number, year: number) {
   return year * 100 + month
 }
 
+function categoryFromPrefix(raw: unknown): TicketCategory {
+  const prefix = String(raw ?? '').trim().toUpperCase()
+  if (prefix.startsWith('PV/')) return 'PV'
+  if (prefix.startsWith('TJ/')) return 'TJ'
+  return 'TT'
+}
+
 function parseTicketCode(input: unknown) {
   const raw = String(input ?? '').trim()
   if (!raw) return null
   const m = raw.match(/^(.*\/)(\d+)\s*$/)
   if (!m) return null
-  const cat = String(m[1]).trim().toUpperCase().startsWith('PV/') ? 'PV' : 'TT'
-  const category = normalizeCategory(cat)
+  const category = normalizeCategory(categoryFromPrefix(m[1]))
   const prefix = normalizePrefix(category, m[1])
   const n = Math.trunc(Number(m[2]))
   if (!Number.isFinite(n) || n < 1) return null
@@ -314,7 +323,7 @@ export async function POST(request: Request) {
       const waNumberRaw = String(r.waNumber ?? '').trim()
       const waNumber = waNumberRaw || '-'
       const typeKey = normalizeTypeKey(r.type)
-      const type = category === 'PV' ? 'PREVENTIVE' : typeKey
+      const type = category === 'PV' ? 'PREVENTIVE' : category === 'TJ' ? 'JALUR' : typeKey
       const mapsUrl = String(r.mapsUrl ?? '').trim()
       const ont = String(r.ont ?? '').trim()
       const notes = String(r.notes ?? '').trim()

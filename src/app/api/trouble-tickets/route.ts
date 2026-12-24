@@ -150,7 +150,7 @@ async function ensureSlaTableOnce() {
   await ensuredSlaPromise
 }
 
-type TicketCategory = 'TT' | 'PV'
+type TicketCategory = 'TT' | 'PV' | 'TJ'
 type IdCfg = { prefix: string; nextNumber: number }
 
 let ensuredIdConfigPromise: Promise<void> | null = null
@@ -189,11 +189,14 @@ async function ensureIdConfigOnce() {
 function normalizeCategory(input: unknown): TicketCategory {
   const raw = String(input ?? '').trim().toUpperCase()
   if (raw === 'PV') return 'PV'
+  if (raw === 'TJ') return 'TJ'
   return 'TT'
 }
 
 function defaultPrefixForCategory(category: TicketCategory) {
-  return category === 'PV' ? 'PV/PKN/' : 'TT/PKN/'
+  if (category === 'PV') return 'PV/PKN/'
+  if (category === 'TJ') return 'TJ/PKN/'
+  return 'TT/PKN/'
 }
 
 function normalizePrefix(category: TicketCategory, input: unknown) {
@@ -215,9 +218,9 @@ function ensurePeriodPrefix(category: TicketCategory, input: unknown, month: num
   return `${base}${formatMonth2(month)}.${year}/`
 }
 
-// SLA standar: Emergency 24 jam (1 hari), Major 3 hari, Minor 7 hari, Preventive 10 hari.
+// SLA standar: Emergency 24 jam (1 hari), Major 3 hari, Minor 7 hari, Preventive 10 hari, Jalur 3 hari.
 // Dipakai sebagai fallback bila baris SLA belum ada, agar konsisten dengan tampilan klien.
-const DEFAULT_SLA_DAYS: Record<string, number> = { EMERGENCY: 1, MAJOR: 3, MINOR: 7, PREVENTIVE: 10 }
+const DEFAULT_SLA_DAYS: Record<string, number> = { EMERGENCY: 1, MAJOR: 3, MINOR: 7, PREVENTIVE: 10, JALUR: 3 }
 
 function normalizeTypeKey(type: unknown) {
   return String(type ?? '')
@@ -243,13 +246,19 @@ function parseMonthYear(params: URLSearchParams) {
   return { month, year }
 }
 
+function categoryFromPrefix(raw: unknown): TicketCategory {
+  const prefix = String(raw ?? '').trim().toUpperCase()
+  if (prefix.startsWith('PV/')) return 'PV'
+  if (prefix.startsWith('TJ/')) return 'TJ'
+  return 'TT'
+}
+
 function parseTicketCode(input: unknown) {
   const raw = String(input ?? '').trim()
   if (!raw) return null
   const m = raw.match(/^(.*\/)(\d+)\s*$/)
   if (!m) return null
-  const cat = String(m[1]).trim().toUpperCase().startsWith('PV/') ? 'PV' : 'TT'
-  const category = normalizeCategory(cat)
+  const category = normalizeCategory(categoryFromPrefix(m[1]))
   const prefix = normalizePrefix(category, m[1])
   const n = Math.trunc(Number(m[2]))
   if (!Number.isFinite(n) || n < 1) return null
@@ -449,6 +458,7 @@ export async function GET(request: Request) {
         WHEN 'MAJOR' THEN 3
         WHEN 'MINOR' THEN 7
         WHEN 'PREVENTIVE' THEN 10
+        WHEN 'JALUR' THEN 3
         ELSE 1 END`
       whereParts.push(
         `COALESCE("temporaryAt", NOW()) - "openedAt" > (COALESCE(s."durationDays", ${defaultSlaDaysExpr}) * INTERVAL '1 day')`
@@ -725,6 +735,12 @@ export async function POST(request: Request) {
     }
     if (category === 'TT' && typeKey === 'PREVENTIVE') {
       return NextResponse.json({ error: 'Untuk kategori Trouble Ticket (TT), type tidak boleh PREVENTIVE' }, { status: 400 })
+    }
+    if (category === 'TJ' && typeKey !== 'JALUR') {
+      return NextResponse.json({ error: 'Untuk kategori Trouble Jalur (TJ), type wajib JALUR' }, { status: 400 })
+    }
+    if (category !== 'TJ' && typeKey === 'JALUR') {
+      return NextResponse.json({ error: 'Type JALUR hanya untuk kategori Trouble Jalur (TJ)' }, { status: 400 })
     }
     if (category === 'TT' && !problemCategory) {
       return NextResponse.json({ error: 'Jenis gangguan wajib dipilih untuk Trouble Ticket (TT)' }, { status: 400 })

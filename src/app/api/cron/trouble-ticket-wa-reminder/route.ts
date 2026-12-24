@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { Prisma as PrismaSql } from '@prisma/client'
 import { jakartaNow } from '@/lib/jakarta-time'
 
-const SLA_DAYS: Record<string, number> = { EMERGENCY: 2, MAJOR: 3, MINOR: 5, PREVENTIVE: 30 }
+const SLA_DAYS: Record<string, number> = { EMERGENCY: 2, MAJOR: 3, MINOR: 5, PREVENTIVE: 30, JALUR: 3 }
 
 function normalizeTypeKey(type: unknown) {
   return String(type ?? '')

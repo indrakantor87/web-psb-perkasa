@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, Save } from 'lucide-react'
 
-type TicketCategory = 'TT' | 'PV'
+type TicketCategory = 'TT' | 'PV' | 'TJ'
 type Config = { id: number; category: TicketCategory; prefix: string; nextNumber: number }
 
 function defaultPrefixForCategory(category: TicketCategory) {
-  return category === 'PV' ? 'PV/PKN/' : 'TT/PKN/'
+  if (category === 'PV') return 'PV/PKN/'
+  if (category === 'TJ') return 'TJ/PKN/'
+  return 'TT/PKN/'
 }
 
 function normalizePrefix(category: TicketCategory, input: string) {
@@ -97,7 +99,7 @@ export function TroubleTicketIdManager({ readOnly = false }: { readOnly?: boolea
       <div className="mb-4">
         <h2 className="text-lg sm:text-xl font-semibold dark:text-white">Format ID Ticketing</h2>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Atur prefix dan angka berikutnya. Contoh: TT/PKN/01 atau PV/PKN/01.
+          Atur prefix dan angka berikutnya. Contoh: TT/PKN/01, PV/PKN/01, atau TJ/PKN/01.
         </p>
       </div>
 
@@ -119,6 +121,7 @@ export function TroubleTicketIdManager({ readOnly = false }: { readOnly?: boolea
           >
             <option value="TT">Trouble Ticket (TT)</option>
             <option value="PV">Preventive (PV)</option>
+            <option value="TJ">Trouble Jalur (TJ)</option>
           </select>
         </div>
         <div className="flex flex-col">

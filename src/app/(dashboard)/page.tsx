@@ -781,7 +781,7 @@ export default async function DashboardPage({
         FROM "TroubleTicket"
         WHERE "closedAt" >= ${yearStart}
           AND "closedAt" < ${yearEnd}
-          AND COALESCE(NULLIF(TRIM(UPPER("category")), ''), 'TT') = 'TT'
+          AND COALESCE(NULLIF(TRIM(UPPER("category")), ''), 'TT') <> 'PV'
         GROUP BY 1
         ORDER BY 1 ASC
       `)

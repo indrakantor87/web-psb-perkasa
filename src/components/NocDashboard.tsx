@@ -503,7 +503,7 @@ export function NocDashboard() {
                       </span>
                     </div>
                     <span className="mt-1 inline-block rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {incident.category === 'PV' ? 'Preventive' : 'Trouble'}
+                      {incident.category === 'PV' ? 'Preventive' : incident.category === 'TJ' ? 'Trouble Jalur' : 'Trouble'}
                     </span>
                   </Link>
                 ))}

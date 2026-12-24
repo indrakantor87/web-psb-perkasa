@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { ensureSettingsPageMutation } from '@/lib/access-server'
 
-type TicketCategory = 'TT' | 'PV'
+type TicketCategory = 'TT' | 'PV' | 'TJ'
 type ConfigRow = { id: number; category: TicketCategory; prefix: string; nextNumber: number }
 
 async function ensureConfigTable() {
@@ -30,11 +30,14 @@ async function ensureConfigTable() {
 function normalizeCategory(input: unknown): TicketCategory {
   const raw = String(input ?? '').trim().toUpperCase()
   if (raw === 'PV') return 'PV'
+  if (raw === 'TJ') return 'TJ'
   return 'TT'
 }
 
 function defaultPrefixForCategory(category: TicketCategory) {
-  return category === 'PV' ? 'PV/PKN/' : 'TT/PKN/'
+  if (category === 'PV') return 'PV/PKN/'
+  if (category === 'TJ') return 'TJ/PKN/'
+  return 'TT/PKN/'
 }
 
 function normalizePrefix(category: TicketCategory, input: unknown) {
