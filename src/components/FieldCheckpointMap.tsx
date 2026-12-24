@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CircleMarker, LayersControl, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
 import * as L from 'leaflet'
+import { Maximize2, Minimize2 } from 'lucide-react'
 import type { FieldCheckpointDTO } from '@/lib/field-checkpoint'
 
 const SESSION_COLORS: Record<string, string> = {
@@ -73,11 +74,33 @@ export default function FieldCheckpointMap({
     return [lat, lng]
   }, [points])
 
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  useEffect(() => {
+    if (!isFullscreen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsFullscreen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [isFullscreen])
+
   return (
-    <div className="relative overflow-hidden rounded-xl ring-1 ring-gray-200 dark:ring-gray-800">
-      <div className={`${heightClass} w-full`}>
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-[1200] bg-white dark:bg-gray-950'
+          : 'relative overflow-hidden rounded-xl ring-1 ring-gray-200 dark:ring-gray-800'
+      }
+    >
+      <div className={isFullscreen ? 'h-full w-full' : `${heightClass} w-full`}>
         <MapContainer center={center} zoom={12} scrollWheelZoom className="h-full w-full" maxZoom={19} preferCanvas>
-          <LayersControl position="topright">
+          <LayersControl position="topleft">
             <LayersControl.BaseLayer checked name="Street (OSM)">
               <TileLayer
                 attribution="&copy; OpenStreetMap contributors"
@@ -96,7 +119,7 @@ export default function FieldCheckpointMap({
             </LayersControl.BaseLayer>
           </LayersControl>
           <FitBounds points={points} />
-          <SizeInvalidator invalidateKey={invalidateKey} />
+          <SizeInvalidator invalidateKey={`${invalidateKey}:${isFullscreen ? 'fs' : 'inline'}`} />
           {plotted.map((item) => {
             const color = SESSION_COLORS[item.session] ?? '#0ea5e9'
             return (
@@ -137,6 +160,15 @@ export default function FieldCheckpointMap({
           })}
         </MapContainer>
       </div>
+      <button
+        type="button"
+        onClick={() => setIsFullscreen((value) => !value)}
+        aria-label={isFullscreen ? 'Keluar dari layar penuh' : 'Tampilkan peta layar penuh'}
+        title={isFullscreen ? 'Keluar dari layar penuh (Esc)' : 'Layar penuh'}
+        className="absolute right-2 top-2 z-[1300] flex h-9 w-9 items-center justify-center rounded-lg bg-white/95 text-gray-700 shadow ring-1 ring-gray-200 transition hover:bg-white dark:bg-gray-900/95 dark:text-gray-200 dark:ring-gray-700 dark:hover:bg-gray-900"
+      >
+        {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+      </button>
     </div>
   )
 }
