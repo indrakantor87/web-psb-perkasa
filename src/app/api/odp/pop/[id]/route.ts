@@ -18,6 +18,12 @@ function toPort(v: unknown) {
   return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null
 }
 
+function toCoord(v: unknown, max: number) {
+  if (v === null || typeof v === 'undefined' || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) && Math.abs(n) <= max ? n : null
+}
+
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const session = await getSession()
   const accessError = ensureMenuMutation(session, 'odp')
@@ -34,6 +40,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
   const lokasi = String(body?.lokasi ?? '').trim()
   const kapasitas_port = toPort(body?.kapasitas_port)
   const terpakai_port = toPort(body?.terpakai_port)
+  const latitude = toCoord(body?.latitude, 90)
+  const longitude = toCoord(body?.longitude, 180)
 
   if (!nama_pop) return NextResponse.json({ error: 'Nama POP wajib diisi' }, { status: 400 })
   if (kapasitas_port !== null && terpakai_port !== null && terpakai_port > kapasitas_port) {
@@ -64,6 +72,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
             lokasi = ${lokasi},
             kapasitas_port = ${kapasitas_port},
             terpakai_port = ${terpakai_port},
+            latitude = ${latitude},
+            longitude = ${longitude},
             updated_at = NOW()
         WHERE id = ${popId} AND is_active IS NOT FALSE
       `,

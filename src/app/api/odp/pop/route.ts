@@ -17,6 +17,8 @@ type PopRow = {
   lokasi: string
   kapasitas_port: number | null
   terpakai_port: number | null
+  latitude: number | null
+  longitude: number | null
 }
 
 export async function GET() {
@@ -37,7 +39,7 @@ export async function GET() {
     // Coba query dengan filter is_active (yang sudah ditambahkan ensureOdpTable).
     try {
       rows = await prisma.$queryRaw<PopRow[]>`
-        SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port
+        SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port, latitude, longitude
         FROM psb_pop
         WHERE is_active IS NOT FALSE
         ORDER BY nama_pop ASC
@@ -45,7 +47,7 @@ export async function GET() {
     } catch {
       // Fallback: jika kolom is_active belum ada, ambil semua tanpa filter.
       rows = await prisma.$queryRaw<PopRow[]>`
-        SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port
+        SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port, latitude, longitude
         FROM psb_pop
         ORDER BY nama_pop ASC
       `
@@ -76,7 +78,7 @@ export async function GET() {
         }
         // Ambil ulang setelah insert.
         rows = await prisma.$queryRaw<PopRow[]>`
-          SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port
+          SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port, latitude, longitude
           FROM psb_pop
           WHERE is_active IS NOT FALSE
           ORDER BY nama_pop ASC
@@ -94,7 +96,9 @@ export async function GET() {
           ('POP ' || d.pop_id) AS nama_pop,
           '' AS lokasi,
           NULL::int AS kapasitas_port,
-          NULL::int AS terpakai_port
+          NULL::int AS terpakai_port,
+          NULL::double precision AS latitude,
+          NULL::double precision AS longitude
         FROM psb_odc d
         WHERE d.pop_id IS NOT NULL
         ORDER BY d.pop_id ASC
@@ -128,6 +132,13 @@ export async function POST(req: Request) {
   }
   const kapasitas_port = toPort(body?.kapasitas_port)
   const terpakai_port = toPort(body?.terpakai_port)
+  const toCoord = (v: unknown, max: number) => {
+    if (v === null || typeof v === 'undefined' || v === '') return null
+    const n = Number(v)
+    return Number.isFinite(n) && Math.abs(n) <= max ? n : null
+  }
+  const latitude = toCoord(body?.latitude, 90)
+  const longitude = toCoord(body?.longitude, 180)
 
   if (!nama_pop) return NextResponse.json({ error: 'Nama POP wajib diisi' }, { status: 400 })
   if (kapasitas_port !== null && terpakai_port !== null && terpakai_port > kapasitas_port) {
@@ -136,13 +147,15 @@ export async function POST(req: Request) {
 
   try {
     await prisma.$executeRaw(Prisma.sql`
-      INSERT INTO psb_pop (nama_pop, lokasi, kapasitas_port, terpakai_port, is_active, created_at, updated_at)
-      VALUES (${nama_pop}, ${lokasi}, ${kapasitas_port}, ${terpakai_port}, TRUE, NOW(), NOW())
+      INSERT INTO psb_pop (nama_pop, lokasi, kapasitas_port, terpakai_port, latitude, longitude, is_active, created_at, updated_at)
+      VALUES (${nama_pop}, ${lokasi}, ${kapasitas_port}, ${terpakai_port}, ${latitude}, ${longitude}, TRUE, NOW(), NOW())
       ON CONFLICT (lower(nama_pop)) WHERE is_active = TRUE
       DO UPDATE SET
         lokasi = EXCLUDED.lokasi,
         kapasitas_port = EXCLUDED.kapasitas_port,
         terpakai_port = EXCLUDED.terpakai_port,
+        latitude = EXCLUDED.latitude,
+        longitude = EXCLUDED.longitude,
         updated_at = NOW()
     `)
     cache.invalidateByPrefix('odp:')

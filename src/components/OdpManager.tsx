@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, Fragment } from 'react'
 import { clsx } from 'clsx'
-import { Map, Maximize2, Minimize2, Pencil, Plus, Trash2, Upload, ChevronRight, ChevronDown } from 'lucide-react'
+import { Map, Maximize2, Minimize2, Pencil, Plus, Trash2, Upload, ChevronRight, ChevronDown, ExternalLink } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { compareOdcRows } from '@/lib/odc-sort'
 
@@ -32,6 +32,8 @@ export type PopRow = {
   lokasi: string
   kapasitas_port?: number | null
   terpakai_port?: number | null
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export type OdcRow = {
@@ -202,6 +204,7 @@ export function OdpManager({
   const [focusedOdpId, setFocusedOdpId] = useState<number | null>(null)
   const [searchPoint, setSearchPoint] = useState<{ latitude: number; longitude: number } | null>(null)
   const [mapFullscreen, setMapFullscreen] = useState(false)
+  const [locationMenu, setLocationMenu] = useState<{ key: string; latitude: number | null; longitude: number | null; mapsUrl: string; x: number; y: number } | null>(null)
   const supportsOdpWorkflow = !isAdmin || division === 'ALL' || division === 'CS_ADMIN'
   const canMutate = canEdit && supportsOdpWorkflow
   const divisionDescriptions: Record<DivisionFilter, string> = {
@@ -244,7 +247,7 @@ export function OdpManager({
   const [odcs, setOdcs] = useState<OdcRow[]>([])
   const [popModalOpen, setPopModalOpen] = useState(false)
   const [odcModalOpen, setOdcModalOpen] = useState(false)
-  const [popForm, setPopForm] = useState({ nama_pop: '', lokasi: '', kapasitas_port: '', terpakai_port: '' })
+  const [popForm, setPopForm] = useState({ nama_pop: '', lokasi: '', kapasitas_port: '', terpakai_port: '', koordinat: '' })
   const [popEditingId, setPopEditingId] = useState<number | null>(null)
   const [odcForm, setOdcForm] = useState({ nama_odc: '', pop_id: '', lokasi: '' })
   const [isOltImporting, setIsOltImporting] = useState(false)
@@ -397,6 +400,8 @@ export function OdpManager({
           lokasi: existingPop?.lokasi ?? '',
           kapasitas_port: existingPop?.kapasitas_port ?? null,
           terpakai_port: existingPop?.terpakai_port ?? null,
+          latitude: existingPop?.latitude ?? null,
+          longitude: existingPop?.longitude ?? null,
           isPop: true,
         }
       })
@@ -615,23 +620,7 @@ export function OdpManager({
             </div>
           </td>
           <td className="py-3 pr-4">{row.wilayah || 'Pati'}</td>
-          <td className="py-3 pr-4">
-            {(() => {
-              const hasCoords = Number.isFinite(row.latitude) && Number.isFinite(row.longitude)
-              const parsed = !hasCoords ? parseLatLng(row.lokasi) : null
-              const isClickable = hasCoords || parsed !== null
-              
-              if (isClickable) {
-                const mapRow = hasCoords ? row : { ...row, latitude: parsed!.latitude, longitude: parsed!.longitude }
-                return (
-                  <button onClick={() => handleLocationClick(mapRow)} className="text-left hover:text-blue-600 dark:hover:text-blue-400 hover:underline decoration-dashed underline-offset-4 transition-colors" title="Lihat di Peta">
-                    {row.lokasi}
-                  </button>
-                )
-              }
-              return row.lokasi
-            })()}
-          </td>
+          <td className="py-3 pr-4">{renderLocationChoice(`odp-${row.id}`, row.lokasi, row.latitude, row.longitude)}</td>
           <td className="py-3 pr-4">{kapasitas}</td>
           <td className={clsx('py-3 pr-4', terpakai >= kapasitas ? 'font-bold text-red-400' : '')}>{terpakai}</td>
           <td className={clsx('py-3 pr-4', sisa === 0 ? 'font-bold text-red-400' : '')}>{sisa}</td>
@@ -723,20 +712,7 @@ export function OdpManager({
             </span>
           </td>
           <td className="py-3 pr-4">{row.wilayah || wilayah}</td>
-          <td className="py-3 pr-4">
-            {(() => {
-              const parsed = parseLatLng(row.lokasi)
-              if (parsed) {
-                const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${parsed.latitude},${parsed.longitude}`
-                return (
-                  <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline decoration-dashed underline-offset-4 transition-colors" title="Buka di Google Maps">
-                    {row.lokasi}
-                  </a>
-                )
-              }
-              return row.lokasi || '-'
-            })()}
-          </td>
+          <td className="py-3 pr-4">{renderLocationChoice(`odc-${row.id}`, row.lokasi)}</td>
           <td className="py-3 pr-4 text-gray-400 dark:text-gray-500" colSpan={canEdit ? 6 : 5}>ODC</td>
         </tr>
         {isExpanded && children.map((odp, odpIndex) => renderOdpRow(odp, `${row.id}-${odp.id}`, odpIndex, true))}
@@ -773,7 +749,7 @@ export function OdpManager({
             </span>
           </td>
           <td className="py-3 pr-4">{row.nama_pop}</td>
-          <td className="py-3 pr-4">{row.lokasi || '-'}</td>
+          <td className="py-3 pr-4">{renderLocationChoice(`pop-${row.id}`, row.lokasi, row.latitude, row.longitude)}</td>
           <td className="py-3 pr-4 text-sm text-gray-500 dark:text-gray-400" colSpan={5}>
             <div className="flex flex-col gap-1">
               {(row.kapasitas_port != null || row.terpakai_port != null) && (
@@ -1020,7 +996,7 @@ export function OdpManager({
   const openAddPop = (namaPop = '') => {
     if (!canMutate) return
     setPopEditingId(null)
-    setPopForm({ nama_pop: namaPop, lokasi: '', kapasitas_port: '', terpakai_port: '' })
+    setPopForm({ nama_pop: namaPop, lokasi: '', kapasitas_port: '', terpakai_port: '', koordinat: '' })
     setPopModalOpen(true)
   }
 
@@ -1033,6 +1009,10 @@ export function OdpManager({
       lokasi: row.lokasi ?? '',
       kapasitas_port: row.kapasitas_port != null ? String(row.kapasitas_port) : '',
       terpakai_port: row.terpakai_port != null ? String(row.terpakai_port) : '',
+      koordinat:
+        Number.isFinite(row.latitude) && Number.isFinite(row.longitude)
+          ? `${Number(row.latitude)},${Number(row.longitude)}`
+          : '',
     })
     setPopModalOpen(true)
   }
@@ -1067,6 +1047,10 @@ export function OdpManager({
     if (kapasitas_port !== null && terpakai_port !== null && terpakai_port > kapasitas_port) {
       return alert('Port terpakai tidak boleh melebihi kapasitas')
     }
+    const coords = parseLatLng(popForm.koordinat.trim())
+    if (popForm.koordinat.trim() && !coords) {
+      return alert('Koordinat tidak valid. Gunakan format lat,lng atau link Google Maps')
+    }
     setSaving(true)
     try {
       const target = popEditingId ? `/api/odp/pop/${popEditingId}` : '/api/odp/pop'
@@ -1079,6 +1063,8 @@ export function OdpManager({
           lokasi: popForm.lokasi.trim(),
           kapasitas_port,
           terpakai_port,
+          latitude: coords?.latitude ?? null,
+          longitude: coords?.longitude ?? null,
         }),
       })
       if (r.ok) {
@@ -1300,22 +1286,81 @@ export function OdpManager({
     }
   }
 
-  const handleLocationClick = (odp: OdpRow) => {
-    if (Number.isFinite(odp.latitude) && Number.isFinite(odp.longitude)) {
-      setMapOpen(true)
-      setFocusedOdpId(odp.id)
-      
-      // Gunakan setTimeout untuk memastikan elemen peta sudah dirender
-      setTimeout(() => {
-        const mapEl = document.getElementById('odp-map-container')
-        if (mapEl) {
-          // Gunakan scrollIntoView yang lebih modern dan handal
-          mapEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        } else {
-          window.scrollTo({ top: 0, behavior: 'smooth' })
-        }
-      }, 400)
+  const openMapAt = (latitude?: number | null, longitude?: number | null) => {
+    if (!Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) return
+    setSearchPoint({ latitude: Number(latitude), longitude: Number(longitude) })
+    setFocusedOdpId(null)
+    setMapOpen(true)
+    setMapKey((k) => k + 1)
+    setTimeout(() => {
+      const mapEl = document.getElementById('odp-map-container')
+      if (mapEl) mapEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      else window.scrollTo({ top: 0, behavior: 'smooth' })
+    }, 400)
+  }
+
+  // Tutup menu pilihan lokasi saat klik di luar, scroll, resize, atau tombol Esc.
+  useEffect(() => {
+    if (!locationMenu) return
+    const close = () => setLocationMenu(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLocationMenu(null)
     }
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    window.addEventListener('click', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('click', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [locationMenu])
+
+  // Kolom Lokasi POP/ODC/ODP: klik untuk memilih membuka lokasi via Peta Aplikasi atau Google Maps.
+  const renderLocationChoice = (menuKey: string, text: string, latitude?: number | null, longitude?: number | null) => {
+    const hasCoords =
+      latitude != null && longitude != null && Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))
+    const parsed = hasCoords ? null : parseLatLng(text)
+    const lat = hasCoords ? Number(latitude) : parsed?.latitude
+    const lng = hasCoords ? Number(longitude) : parsed?.longitude
+    const hasPoint = Number.isFinite(lat) && Number.isFinite(lng)
+    const label = String(text ?? '').trim()
+    if (!label && !hasPoint) return '-'
+    // Google Maps: prioritas koordinat, jika tidak ada pakai pencarian nama lokasi.
+    const mapsQuery = hasPoint ? `${lat},${lng}` : label
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`
+    const isOpen = locationMenu?.key === menuKey
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          if (isOpen) {
+            setLocationMenu(null)
+            return
+          }
+          const rect = e.currentTarget.getBoundingClientRect()
+          setLocationMenu({
+            key: menuKey,
+            latitude: hasPoint ? (lat as number) : null,
+            longitude: hasPoint ? (lng as number) : null,
+            mapsUrl,
+            x: rect.left,
+            y: rect.bottom + 6,
+          })
+        }}
+        className={clsx(
+          'inline-flex items-center gap-1 text-left transition-colors hover:text-blue-600 dark:hover:text-blue-400',
+          isOpen && 'text-blue-600 dark:text-blue-400'
+        )}
+        title="Klik untuk memilih cara membuka lokasi"
+      >
+        <span className="underline decoration-dashed underline-offset-4">{label || '-'}</span>
+        <ChevronDown className={clsx('h-3 w-3 shrink-0 opacity-60 transition-transform', isOpen && 'rotate-180')} />
+      </button>
+    )
   }
 
   return (
@@ -1754,6 +1799,15 @@ export function OdpManager({
             <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Lokasi / Keterangan</label>
             <input value={popForm.lokasi} onChange={(e) => setPopForm((p) => ({ ...p, lokasi: e.target.value }))} className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-700 dark:bg-gray-800 dark:text-white" placeholder="Alamat POP" />
           </div>
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Koordinat</label>
+            <input
+              value={popForm.koordinat}
+              onChange={(e) => setPopForm((p) => ({ ...p, koordinat: e.target.value }))}
+              className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+              placeholder="-6.888,110.905 atau link Google Maps"
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Kapasitas Port OLT</label>
@@ -1808,6 +1862,44 @@ export function OdpManager({
           </div>
         </div>
       </Modal>
+
+      {/* Menu pilihan membuka lokasi (Peta Aplikasi / Google Maps) untuk kolom Lokasi POP/ODC/ODP */}
+      {locationMenu && (
+        <div
+          className="fixed z-[60] w-52 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-800"
+          style={{
+            left: Math.max(8, Math.min(locationMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1024) - 216)),
+            top: locationMenu.y,
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            disabled={locationMenu.latitude == null || locationMenu.longitude == null}
+            onClick={() => {
+              if (locationMenu.latitude == null || locationMenu.longitude == null) return
+              const { latitude, longitude } = locationMenu
+              setLocationMenu(null)
+              openMapAt(latitude, longitude)
+            }}
+            title={locationMenu.latitude == null ? 'Koordinat belum diisi, isi field Koordinat POP untuk mengaktifkan peta aplikasi' : 'Buka di peta aplikasi'}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-700"
+          >
+            <Map className="h-3.5 w-3.5" />
+            Buka di Peta Aplikasi
+          </button>
+          <a
+            href={locationMenu.mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setLocationMenu(null)}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Buka di Google Maps
+          </a>
+        </div>
+      )}
     </div>
   )
 }
