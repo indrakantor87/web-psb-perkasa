@@ -31,6 +31,9 @@ export async function ensureOdpTable() {
         await prisma.$executeRawUnsafe(`ALTER TABLE psb_pop ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;`)
         await prisma.$executeRawUnsafe(`ALTER TABLE psb_pop ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`)
         await prisma.$executeRawUnsafe(`ALTER TABLE psb_pop ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`)
+        // Kapasitas port OLT per POP (data yang di-collect NOC), diturunkan ke ODC & ODP.
+        await prisma.$executeRawUnsafe(`ALTER TABLE psb_pop ADD COLUMN IF NOT EXISTS kapasitas_port INT;`)
+        await prisma.$executeRawUnsafe(`ALTER TABLE psb_pop ADD COLUMN IF NOT EXISTS terpakai_port INT;`)
         // Pastikan baris lama yang is_active-nya NULL diaktifkan
         await prisma.$executeRawUnsafe(`UPDATE psb_pop SET is_active = TRUE WHERE is_active IS NULL;`)
 

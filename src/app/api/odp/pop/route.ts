@@ -11,6 +11,14 @@ export const runtime = 'nodejs'
 const POP_CACHE_KEY = 'odp:popList'
 const POP_CACHE_TTL = 60_000
 
+type PopRow = {
+  id: number
+  nama_pop: string
+  lokasi: string
+  kapasitas_port: number | null
+  terpakai_port: number | null
+}
+
 export async function GET() {
   const session = await getSession().catch(() => null)
   const accessError = ensureMenuAccess(session, 'odp')
@@ -19,25 +27,25 @@ export async function GET() {
   try {
     await ensureOdpTable()
 
-    const cached = cache.get<Array<{ id: number; nama_pop: string; lokasi: string }>>(POP_CACHE_KEY)
+    const cached = cache.get<PopRow[]>(POP_CACHE_KEY)
     if (cached) {
       return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } })
     }
 
-    let rows: Array<{ id: number; nama_pop: string; lokasi: string }> = []
+    let rows: PopRow[] = []
 
     // Coba query dengan filter is_active (yang sudah ditambahkan ensureOdpTable).
     try {
-      rows = await prisma.$queryRaw<Array<{ id: number; nama_pop: string; lokasi: string }>>`
-        SELECT id, nama_pop, lokasi
+      rows = await prisma.$queryRaw<PopRow[]>`
+        SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port
         FROM psb_pop
         WHERE is_active IS NOT FALSE
         ORDER BY nama_pop ASC
       `
     } catch {
       // Fallback: jika kolom is_active belum ada, ambil semua tanpa filter.
-      rows = await prisma.$queryRaw<Array<{ id: number; nama_pop: string; lokasi: string }>>`
-        SELECT id, nama_pop, lokasi
+      rows = await prisma.$queryRaw<PopRow[]>`
+        SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port
         FROM psb_pop
         ORDER BY nama_pop ASC
       `
@@ -67,8 +75,8 @@ export async function GET() {
           `)
         }
         // Ambil ulang setelah insert.
-        rows = await prisma.$queryRaw<Array<{ id: number; nama_pop: string; lokasi: string }>>`
-          SELECT id, nama_pop, lokasi
+        rows = await prisma.$queryRaw<PopRow[]>`
+          SELECT id, nama_pop, lokasi, kapasitas_port, terpakai_port
           FROM psb_pop
           WHERE is_active IS NOT FALSE
           ORDER BY nama_pop ASC
@@ -80,11 +88,13 @@ export async function GET() {
     // Fallback terakhir: jika psb_pop tetap kosong tapi ada ODC yang merujuk pop_id,
     // tampilkan placeholder agar dropdown tidak kosong.
     if (rows.length === 0) {
-      const fromOdc = await prisma.$queryRaw<Array<{ id: number; nama_pop: string; lokasi: string }>>`
+      const fromOdc = await prisma.$queryRaw<PopRow[]>`
         SELECT DISTINCT
           d.pop_id AS id,
           ('POP ' || d.pop_id) AS nama_pop,
-          '' AS lokasi
+          '' AS lokasi,
+          NULL::int AS kapasitas_port,
+          NULL::int AS terpakai_port
         FROM psb_odc d
         WHERE d.pop_id IS NOT NULL
         ORDER BY d.pop_id ASC
@@ -111,16 +121,28 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}))
   const nama_pop = String(body?.nama_pop ?? '').trim()
   const lokasi = String(body?.lokasi ?? '').trim()
+  const toPort = (v: unknown) => {
+    if (v === null || typeof v === 'undefined' || v === '') return null
+    const n = Number(v)
+    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null
+  }
+  const kapasitas_port = toPort(body?.kapasitas_port)
+  const terpakai_port = toPort(body?.terpakai_port)
 
   if (!nama_pop) return NextResponse.json({ error: 'Nama POP wajib diisi' }, { status: 400 })
+  if (kapasitas_port !== null && terpakai_port !== null && terpakai_port > kapasitas_port) {
+    return NextResponse.json({ error: 'Terpakai port melebihi kapasitas port' }, { status: 400 })
+  }
 
   try {
     await prisma.$executeRaw(Prisma.sql`
-      INSERT INTO psb_pop (nama_pop, lokasi, is_active, created_at, updated_at)
-      VALUES (${nama_pop}, ${lokasi}, TRUE, NOW(), NOW())
+      INSERT INTO psb_pop (nama_pop, lokasi, kapasitas_port, terpakai_port, is_active, created_at, updated_at)
+      VALUES (${nama_pop}, ${lokasi}, ${kapasitas_port}, ${terpakai_port}, TRUE, NOW(), NOW())
       ON CONFLICT (lower(nama_pop)) WHERE is_active = TRUE
       DO UPDATE SET
         lokasi = EXCLUDED.lokasi,
+        kapasitas_port = EXCLUDED.kapasitas_port,
+        terpakai_port = EXCLUDED.terpakai_port,
         updated_at = NOW()
     `)
     cache.invalidateByPrefix('odp:')

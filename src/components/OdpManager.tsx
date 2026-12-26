@@ -30,6 +30,8 @@ export type PopRow = {
   id: number
   nama_pop: string
   lokasi: string
+  kapasitas_port?: number | null
+  terpakai_port?: number | null
 }
 
 export type OdcRow = {
@@ -242,8 +244,11 @@ export function OdpManager({
   const [odcs, setOdcs] = useState<OdcRow[]>([])
   const [popModalOpen, setPopModalOpen] = useState(false)
   const [odcModalOpen, setOdcModalOpen] = useState(false)
-  const [popForm, setPopForm] = useState({ nama_pop: '', lokasi: '' })
+  const [popForm, setPopForm] = useState({ nama_pop: '', lokasi: '', kapasitas_port: '', terpakai_port: '' })
+  const [popEditingId, setPopEditingId] = useState<number | null>(null)
   const [odcForm, setOdcForm] = useState({ nama_odc: '', pop_id: '', lokasi: '' })
+  const [isOltImporting, setIsOltImporting] = useState(false)
+  const oltFileInputId = 'odp-olt-import-input'
 
   const totalPages = useMemo(() => Math.max(1, Math.ceil(total / pageSize)), [total, pageSize])
 
@@ -390,6 +395,8 @@ export function OdpManager({
           id: existingPop?.id ?? stableNegativeId(name),
           nama_pop: name,
           lokasi: existingPop?.lokasi ?? '',
+          kapasitas_port: existingPop?.kapasitas_port ?? null,
+          terpakai_port: existingPop?.terpakai_port ?? null,
           isPop: true,
         }
       })
@@ -767,15 +774,42 @@ export function OdpManager({
           </td>
           <td className="py-3 pr-4">{row.nama_pop}</td>
           <td className="py-3 pr-4">{row.lokasi || '-'}</td>
-          <td className="py-3 pr-4 text-sm text-gray-500 dark:text-gray-400" colSpan={canEdit ? 6 : 5}>
-            {isExpanded
-              ? isLoading
-                ? 'Memuat daftar ODC...'
-                : children.length > 0
-                  ? `${children.length} ODC`
-                  : 'Belum ada ODC pada POP ini.'
-              : 'Klik chevron untuk melihat daftar ODC.'}
+          <td className="py-3 pr-4 text-sm text-gray-500 dark:text-gray-400" colSpan={5}>
+            <div className="flex flex-col gap-1">
+              {(row.kapasitas_port != null || row.terpakai_port != null) && (
+                <span className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-300">
+                  <span className="rounded bg-blue-100 px-1.5 py-0.5 font-semibold dark:bg-blue-900/60">OLT</span>
+                  <span>
+                    Terpakai {row.terpakai_port ?? 0} / {row.kapasitas_port ?? 0} port
+                    {row.kapasitas_port
+                      ? ` · Utilisasi ${(((row.terpakai_port ?? 0) / row.kapasitas_port) * 100).toFixed(1)}% · Sisa ${Math.max(0, row.kapasitas_port - (row.terpakai_port ?? 0))}`
+                      : ''}
+                  </span>
+                </span>
+              )}
+              <span>
+                {isExpanded
+                  ? isLoading
+                    ? 'Memuat daftar ODC...'
+                    : children.length > 0
+                      ? `${children.length} ODC`
+                      : 'Belum ada ODC pada POP ini.'
+                  : 'Klik chevron untuk melihat daftar ODC.'}
+              </span>
+            </div>
           </td>
+          {canEdit && (
+            <td className="py-3">
+              <div className="flex items-center gap-2">
+                <button onClick={() => openEditPop(row)} disabled={!canMutate} className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-2.5 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-60 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600" title="Edit POP">
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button onClick={() => removePop(row)} disabled={!canMutate} className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-2.5 py-2 text-red-600 hover:bg-gray-50 disabled:opacity-60 dark:border-gray-600 dark:bg-gray-700 dark:text-red-400 dark:hover:bg-gray-600" title="Hapus POP">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </td>
+          )}
         </tr>
         {isExpanded && children.map((odc, odcIndex) => renderOdcRow(odc, `pop-${row.id}-odc-${odc.id}`, odcIndex, true))}
       </Fragment>
@@ -983,18 +1017,75 @@ export function OdpManager({
     }
   }
 
+  const openAddPop = (namaPop = '') => {
+    if (!canMutate) return
+    setPopEditingId(null)
+    setPopForm({ nama_pop: namaPop, lokasi: '', kapasitas_port: '', terpakai_port: '' })
+    setPopModalOpen(true)
+  }
+
+  const openEditPop = (row: PopRow) => {
+    if (!canMutate) return
+    if (row.id < 1) return alert('POP ini bersumber dari data ODP/wilayah dan belum tersimpan sebagai master. Import atau tambahkan POP dulu.')
+    setPopEditingId(row.id)
+    setPopForm({
+      nama_pop: row.nama_pop,
+      lokasi: row.lokasi ?? '',
+      kapasitas_port: row.kapasitas_port != null ? String(row.kapasitas_port) : '',
+      terpakai_port: row.terpakai_port != null ? String(row.terpakai_port) : '',
+    })
+    setPopModalOpen(true)
+  }
+
+  const removePop = async (row: PopRow) => {
+    if (!canMutate) return
+    if (row.id < 1) return alert('POP ini bersumber dari data ODP/wilayah dan belum tersimpan sebagai master.')
+    if (!confirm(`Hapus POP "${row.nama_pop}"?`)) return
+    try {
+      const r = await fetch(`/api/odp/pop/${row.id}`, { method: 'DELETE' })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        alert((d as { error?: string })?.error ?? 'Gagal menghapus POP')
+        return
+      }
+      await fetchPops()
+      await fetchRows(undefined, true)
+    } catch {
+      alert('Gagal menghapus POP')
+    }
+  }
+
   const savePop = async () => {
     if (!popForm.nama_pop.trim()) return alert('Nama POP wajib diisi')
+    const toPortOrNull = (v: string) => {
+      if (!v.trim()) return null
+      const n = Number(v)
+      return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null
+    }
+    const kapasitas_port = toPortOrNull(popForm.kapasitas_port)
+    const terpakai_port = toPortOrNull(popForm.terpakai_port)
+    if (kapasitas_port !== null && terpakai_port !== null && terpakai_port > kapasitas_port) {
+      return alert('Port terpakai tidak boleh melebihi kapasitas')
+    }
     setSaving(true)
     try {
-      const r = await fetch('/api/odp/pop', {
-        method: 'POST',
+      const target = popEditingId ? `/api/odp/pop/${popEditingId}` : '/api/odp/pop'
+      const method = popEditingId ? 'PUT' : 'POST'
+      const r = await fetch(target, {
+        method,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(popForm),
+        body: JSON.stringify({
+          nama_pop: popForm.nama_pop.trim(),
+          lokasi: popForm.lokasi.trim(),
+          kapasitas_port,
+          terpakai_port,
+        }),
       })
       if (r.ok) {
         setPopModalOpen(false)
+        setPopEditingId(null)
         await fetchPops()
+        await fetchRows(undefined, true)
       } else {
         const d = await r.json()
         alert(d.error || 'Gagal simpan POP')
@@ -1178,6 +1269,37 @@ export function OdpManager({
     }
   }
 
+  const handleOltImportClick = () => {
+    if (!canMutate) return
+    const el = document.getElementById(oltFileInputId) as HTMLInputElement | null
+    el?.click()
+  }
+
+  const handleOltImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canMutate) return
+    const file = e.target.files?.[0]
+    if (!file) return
+    setIsOltImporting(true)
+    setImportError(null)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const res = await fetch('/api/odp/pop/import', { method: 'POST', body: formData })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error((data as { error?: string })?.error ?? 'Gagal import kapasitas OLT')
+      alert((data as { message?: string })?.message ?? 'Import kapasitas OLT selesai')
+      await fetchPops()
+      await fetchRows(undefined, true)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setImportError(msg)
+      alert('Gagal import kapasitas OLT: ' + msg)
+    } finally {
+      setIsOltImporting(false)
+      e.target.value = ''
+    }
+  }
+
   const handleLocationClick = (odp: OdpRow) => {
     if (Number.isFinite(odp.latitude) && Number.isFinite(odp.longitude)) {
       setMapOpen(true)
@@ -1216,10 +1338,7 @@ export function OdpManager({
           {canEdit && (
             <>
               <button
-                onClick={() => {
-                  setPopForm({ nama_pop: '', lokasi: '' })
-                  setPopModalOpen(true)
-                }}
+                onClick={() => openAddPop()}
                 disabled={!canMutate}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 sm:w-auto"
               >
@@ -1276,6 +1395,16 @@ export function OdpManager({
               >
                 <Upload className="h-4 w-4" />
                 {isImporting ? 'Mengimpor...' : 'Import Excel'}
+              </button>
+              <input id={oltFileInputId} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleOltImportFileChange} />
+              <button
+                onClick={handleOltImportClick}
+                disabled={isOltImporting || !canMutate}
+                className="hidden w-full items-center justify-center gap-2 rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-60 md:inline-flex dark:border-blue-700 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900 sm:w-auto"
+                title="Import kapasitas port OLT per POP (data collect NOC)"
+              >
+                <Upload className="h-4 w-4" />
+                {isOltImporting ? 'Mengimpor OLT...' : 'Import OLT'}
               </button>
             </>
           )}
@@ -1615,7 +1744,7 @@ export function OdpManager({
       </Modal>
 
       {/* Modal Tambah POP */}
-      <Modal open={popModalOpen} title="Tambah POP Master" onClose={() => setPopModalOpen(false)}>
+      <Modal open={popModalOpen} title={popEditingId ? 'Edit POP' : 'Tambah POP Master'} onClose={() => setPopModalOpen(false)}>
         <div className="space-y-4">
           <div>
             <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Nama POP</label>
@@ -1625,6 +1754,19 @@ export function OdpManager({
             <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Lokasi / Keterangan</label>
             <input value={popForm.lokasi} onChange={(e) => setPopForm((p) => ({ ...p, lokasi: e.target.value }))} className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-700 dark:bg-gray-800 dark:text-white" placeholder="Alamat POP" />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Kapasitas Port OLT</label>
+              <input type="number" min={0} value={popForm.kapasitas_port} onChange={(e) => setPopForm((p) => ({ ...p, kapasitas_port: e.target.value }))} className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-700 dark:bg-gray-800 dark:text-white" placeholder="4096" />
+            </div>
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Port Terpakai (Current)</label>
+              <input type="number" min={0} value={popForm.terpakai_port} onChange={(e) => setPopForm((p) => ({ ...p, terpakai_port: e.target.value }))} className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-700 dark:bg-gray-800 dark:text-white" placeholder="3080" />
+            </div>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Data kapasitas port OLT per POP (hasil collect NOC), nantinya diturunkan ke ODC &amp; ODP. Bisa juga diisi massal lewat tombol &ldquo;Import OLT&rdquo;.
+          </p>
           <div className="mt-6 flex items-center justify-end gap-2">
             <button onClick={() => setPopModalOpen(false)} className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600">
               Batal
