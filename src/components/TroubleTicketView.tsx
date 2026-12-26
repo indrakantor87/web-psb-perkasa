@@ -734,7 +734,26 @@ export function TroubleTicketView({
         return prev
       }
       if (prev.category === 'TJ') {
-        if (normalizeTypeKey(prev.type) !== 'JALUR') return { ...prev, type: 'JALUR' }
+        if (
+          normalizeTypeKey(prev.type) !== 'JALUR' ||
+          prev.ont ||
+          prev.paket ||
+          prev.problemCategory ||
+          prev.odpId != null ||
+          prev.portNumber != null ||
+          prev.sn
+        ) {
+          return {
+            ...prev,
+            type: 'JALUR',
+            ont: '',
+            paket: '',
+            problemCategory: '',
+            odpId: null,
+            portNumber: null,
+            sn: '',
+          }
+        }
         return prev
       }
       const typeKey = normalizeTypeKey(prev.type)
@@ -2279,6 +2298,8 @@ export function TroubleTicketView({
                     ))}
                   </select>
                 </div>
+                {form.category !== 'TJ' && (
+                <>
                 <div className="flex flex-col">
                   <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Paket</span>
                   <input
@@ -2354,6 +2375,8 @@ export function TroubleTicketView({
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   />
                 </div>
+                </>
+                )}
               </div>
               <div className="flex flex-col">
                 <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Keterangan</span>
@@ -2468,6 +2491,8 @@ export function TroubleTicketView({
                     ))}
                   </select>
                 </div>
+                {editingCategory !== 'TJ' && (
+                <>
                 <div className="flex flex-col">
                   <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Paket</span>
                   <input
@@ -2493,6 +2518,9 @@ export function TroubleTicketView({
                     ))}
                   </select>
                 </div>
+                </>
+                )}
+                {editingCategory !== 'TJ' && (
                 <div className="flex flex-col">
                   <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Jenis Gangguan</span>
                   <select
@@ -2508,6 +2536,7 @@ export function TroubleTicketView({
                     ))}
                   </select>
                 </div>
+                )}
                 <div className="flex flex-col">
                   <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Status</span>
                   <select
@@ -2519,6 +2548,8 @@ export function TroubleTicketView({
                     <option value="CLOSE">CLOSE</option>
                   </select>
                 </div>
+                {editingCategory !== 'TJ' && (
+                <>
                 <div className="flex flex-col">
                   <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Pilih ODP</span>
                   <select
@@ -2554,6 +2585,8 @@ export function TroubleTicketView({
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   />
                 </div>
+                </>
+                )}
               </div>
               <div className="flex flex-col">
                 <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Keterangan</span>
