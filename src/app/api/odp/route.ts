@@ -107,11 +107,13 @@ export async function GET(req: Request) {
           nama_odp: string
           wilayah: string
           lokasi: string
+          kapasitas: number
+          terpakai: number
           latitude: number | null
           longitude: number | null
         }>
       >(Prisma.sql`
-        SELECT o.id, o.nama_odp, o.wilayah, o.lokasi, o.latitude, o.longitude
+        SELECT o.id, o.nama_odp, o.wilayah, o.lokasi, o.kapasitas, o.terpakai, o.latitude, o.longitude
         FROM psb_odp o
         WHERE ${whereSql}
         ORDER BY o.id DESC

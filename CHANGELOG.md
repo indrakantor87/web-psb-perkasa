@@ -25,6 +25,7 @@ Kategori perubahan:
 - Form **Tambah/Edit POP** kini memiliki field **Koordinat** (LONG-LAT) yang menerima format `lat,lng` maupun link Google Maps; nilai ini dipakai sebagai titik lokasi POP pada pilihan membuka lokasi.
 
 ### Fixed
+- Peta **PORT ODP**: warna marker kini mengikuti kapasitas ODP dan sinkron dengan tabel — Hijau (< 50%), Kuning (> 50%), Merah (penuh). Sebelumnya seluruh marker tampil hijau karena data `kapasitas`/`terpakai` tidak ikut dikirim pada mode peta.
 - Perbaikan format tanggal pada laporan NOC, CS, Digital Creator, SPV Penjualan, dan menu Laporan Pemasaran & Pelayanan: seluruh tampilan kini menormalkan tanggal (termasuk timestamp ISO) ke tanggal kalender, sehingga kolom Tanggal/Bulan/Tahun, nama hari, form edit, dan tautan hapus tidak lagi menampilkan bagian waktu.
 
 ### Changed
