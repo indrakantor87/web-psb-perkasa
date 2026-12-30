@@ -70,6 +70,25 @@ export async function resolveMarketingName(value: unknown) {
   return nameMap.get(marketingNameKey(normalized)) ?? null
 }
 
+/** Peta nama marketing (key ternormalisasi) → id user, untuk notifikasi per-user. */
+export async function getMarketingUserIdMap() {
+  const users = await getMarketingUsers()
+  return new Map(users.map((user) => [marketingNameKey(user.name), user.id]))
+}
+
+/** Ubah daftar nama marketing menjadi daftar id user unik (hanya yang cocok). */
+export async function resolveMarketingUserIds(values: unknown[]) {
+  const idMap = await getMarketingUserIdMap()
+  const ids = new Set<number>()
+  for (const value of values) {
+    const key = marketingNameKey(value)
+    if (!key) continue
+    const id = idMap.get(key)
+    if (id) ids.add(id)
+  }
+  return Array.from(ids)
+}
+
 export function toCanonicalMarketingLabel(value: unknown, nameMap: Map<string, string>) {
   const normalized = normalizeMarketingName(value)
   if (!normalized) return EMPTY_MARKETING_LABEL

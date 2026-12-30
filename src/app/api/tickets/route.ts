@@ -7,6 +7,7 @@ import { cache } from '@/lib/cache'
 import { jakartaMonthRange, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
 import { isSyntheticMarketingLabel, normalizeMarketingName, toDisplayMarketingName } from '@/lib/marketing-users'
 import { ensureMenuAccess, ensureMenuMutation, requireSession } from '@/lib/access-server'
+import { ensureDbOptimizations } from '@/lib/db-init'
 import {
   normalizeRole,
   isMarketingNameScopedRole,
@@ -40,6 +41,8 @@ export async function GET(request: Request) {
   const session = await getSession()
   const accessError = ensureMenuAccess(session, 'list')
   if (accessError) return accessError
+  // Pastikan kolom baru "Ticket PSB" sudah ada (DDL runtime idempoten).
+  await ensureDbOptimizations().catch(() => {})
   const activeSession = requireSession(session)
   const role = normalizeRole(activeSession.user.role)
 
@@ -138,6 +141,15 @@ export async function GET(request: Request) {
     and.push({ status })
   }
 
+  // Filter "Ticket PSB": psb=1 hanya yang sudah didistribusikan ke teknisi,
+  // psb=0 hanya yang belum didistribusikan.
+  const psbParam = searchParams.get('psb')
+  if (psbParam === '1') {
+    and.push({ assignedTechnicianId: { not: null } })
+  } else if (psbParam === '0') {
+    and.push({ assignedTechnicianId: null })
+  }
+
   try {
     const where: Prisma.TicketWhereInput = and.length ? { AND: and } : {}
     const selectFull = {
@@ -157,6 +169,10 @@ export async function GET(request: Request) {
       status: true,
       pembayaran: true,
       hasPhoto: true,
+      teknisi: true,
+      assignedTechnicianId: true,
+      scheduledDate: true,
+      dispatchedAt: true,
       closedBy: {
         select: {
           name: true,
@@ -180,6 +196,10 @@ export async function GET(request: Request) {
       kmz: true,
       priority: true,
       status: true,
+      teknisi: true,
+      assignedTechnicianId: true,
+      scheduledDate: true,
+      dispatchedAt: true,
       closedBy: {
         select: {
           name: true,

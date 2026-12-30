@@ -1,9 +1,11 @@
 import { prisma } from '@/lib/prisma'
 import { APP_ROLE_VALUES } from '@/lib/access'
+import { migrateLegacyInstallPhotos } from '@/lib/psb-ticket-photo-store'
 import bcrypt from 'bcryptjs'
 
 type GlobalState = {
   __dbInitPromise?: Promise<void>
+  __dbInitVersion?: number
   __userDivisionInitPromise?: Promise<void>
   __userRoleInitPromise?: Promise<void>
   __userPositionSubdivisionInitPromise?: Promise<void>
@@ -11,7 +13,15 @@ type GlobalState = {
 
 const g = globalThis as unknown as GlobalState
 
+// Naikkan angka ini SETIAP kali menambah DDL baru agar optimasi ikut dijalankan
+// ulang pada proses yang sudah berjalan (tanpa perlu restart server).
+const DB_INIT_VERSION = 4
+
 export async function ensureDbOptimizations() {
+  if (g.__dbInitVersion !== DB_INIT_VERSION) {
+    g.__dbInitVersion = DB_INIT_VERSION
+    g.__dbInitPromise = undefined
+  }
   if (!g.__dbInitPromise) {
     g.__dbInitPromise = (async () => {
       try {
@@ -24,6 +34,22 @@ export async function ensureDbOptimizations() {
         `CREATE INDEX IF NOT EXISTS "Isolation_status_isolationDate_idx" ON "Isolation" ("status", "isolationDate");`,
         `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "createdById" INTEGER;`,
         `CREATE INDEX IF NOT EXISTS "Ticket_createdById_idx" ON "Ticket" ("createdById");`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "dispatchedAt" TIMESTAMP(3);`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "dispatchedById" INTEGER;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "assignedTechnicianId" INTEGER;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "scheduledDate" DATE;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "unassignedAt" TIMESTAMP(3);`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "unassignedById" INTEGER;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "unassignReason" TEXT;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "installSn" TEXT;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "installNote" TEXT;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "installLat" DOUBLE PRECISION;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "installLng" DOUBLE PRECISION;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "installRedaman" DOUBLE PRECISION;`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "installPhotos" TEXT[];`,
+        `ALTER TABLE "Ticket" ADD COLUMN IF NOT EXISTS "installPhotoIds" INTEGER[];`,
+        `CREATE INDEX IF NOT EXISTS "Ticket_assignedTechnicianId_idx" ON "Ticket" ("assignedTechnicianId");`,
+        `CREATE INDEX IF NOT EXISTS "Ticket_scheduledDate_idx" ON "Ticket" ("scheduledDate");`,
       ]
 
       for (const sql of statements) {
@@ -51,6 +77,11 @@ export async function ensureDbOptimizations() {
           where: { status: 'PENDING' },
           data: { status: 'ON_PROGRESS', statusOrder: 1 },
         })
+      } catch {}
+
+      // §13.5: pindahkan foto base64 lama (Ticket.installPhotos) ke file store.
+      try {
+        await migrateLegacyInstallPhotos()
       } catch {}
 
       if (process.env.NODE_ENV !== 'production' && process.env.SEED_DEV_ADMIN === '1') {

@@ -1,0 +1,115 @@
+import { prisma } from '@/lib/prisma'
+import { getSession } from '@/lib/auth'
+import { NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
+import { isAdminRole, isTechnicianRole, normalizeRole } from '@/lib/access'
+import { ensureDbOptimizations } from '@/lib/db-init'
+import { toDisplayMarketingName } from '@/lib/marketing-users'
+
+export const dynamic = 'force-dynamic'
+
+/** Ubah "YYYY-MM-DD" menjadi Date pada UTC midnight agar cocok dengan kolom DATE. */
+function parseDayKey(value: string | null): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? '').trim())
+  if (!m) return null
+  const d = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00.000Z`)
+  return isNaN(d.getTime()) ? null : d
+}
+
+/** Tanggal hari ini menurut zona Asia/Jakarta sebagai "YYYY-MM-DD". */
+function todayJakartaKey(): string {
+  const shifted = new Date(Date.now() + 7 * 60 * 60 * 1000)
+  const y = shifted.getUTCFullYear()
+  const mo = String(shifted.getUTCMonth() + 1).padStart(2, '0')
+  const da = String(shifted.getUTCDate()).padStart(2, '0')
+  return `${y}-${mo}-${da}`
+}
+
+export async function GET(request: Request) {
+  const session = await getSession()
+  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const role = normalizeRole(session.user.role)
+  const isTech = isTechnicianRole(role)
+  const isAdmin = isAdminRole(role)
+  if (!isTech && !isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  await ensureDbOptimizations().catch(() => {})
+
+  const { searchParams } = new URL(request.url)
+  const scope = (searchParams.get('scope') || 'today').toLowerCase()
+  const statusParam = (searchParams.get('status') || 'open').toLowerCase()
+
+  const and: Prisma.TicketWhereInput[] = [{ assignedTechnicianId: { not: null } }]
+
+  if (isTech) {
+    and.push({ assignedTechnicianId: session.user.id })
+  } else {
+    const techId = parseInt(String(searchParams.get('technicianId') ?? ''), 10)
+    if (Number.isFinite(techId)) and.push({ assignedTechnicianId: techId })
+  }
+
+  const dateFromKey = parseDayKey(searchParams.get('dateFrom'))
+  const dateToKey = parseDayKey(searchParams.get('dateTo'))
+  const dateKey =
+    scope === 'all'
+      ? null
+      : parseDayKey(searchParams.get('date')) ?? parseDayKey(todayJakartaKey())
+  if (dateFromKey || dateToKey) {
+    // Filter rentang tanggal (inklusif) menggantikan filter satu tanggal.
+    and.push({
+      scheduledDate: {
+        ...(dateFromKey ? { gte: dateFromKey } : {}),
+        ...(dateToKey ? { lte: dateToKey } : {}),
+      },
+    })
+  } else if (dateKey) {
+    and.push({ scheduledDate: dateKey })
+  }
+
+  if (statusParam === 'open') {
+    and.push({ status: { not: 'CLOSE' } })
+  } else if (statusParam === 'close') {
+    and.push({ status: 'CLOSE' })
+  }
+
+  const tickets = await prisma.ticket.findMany({
+    where: { AND: and },
+    orderBy: [{ scheduledDate: 'asc' }, { requestDate: 'desc' }],
+    take: 200,
+    select: {
+      id: true,
+      customerName: true,
+      phoneNumber: true,
+      package: true,
+      marketingName: true,
+      description: true,
+      locationMap: true,
+      status: true,
+      pengawalan: true,
+      priority: true,
+      dispatchedAt: true,
+      dispatchedBy: { select: { name: true } },
+      unassignedAt: true,
+      unassignedBy: { select: { name: true } },
+      unassignReason: true,
+      scheduledDate: true,
+      assignedTechnicianId: true,
+      teknisi: true,
+      odpId: true,
+      portNumber: true,
+      installedDate: true,
+      installSn: true,
+      installNote: true,
+      installRedaman: true,
+      installPhotos: true,
+      installPhotoIds: true,
+      odp: { select: { nama_odp: true, lokasi: true } },
+    },
+  })
+
+  const data = tickets.map((t) => ({
+    ...t,
+    marketingName: toDisplayMarketingName(t.marketingName),
+  }))
+
+  return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } })
+}

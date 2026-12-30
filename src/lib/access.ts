@@ -13,6 +13,7 @@ export type AppMenuKey =
   | 'odp'
   | 'jalur'
   | 'trouble-ticket'
+  | 'psb-ticket'
   | 'content-calendar'
   | 'campaigns'
   | 'laporan'
@@ -241,6 +242,8 @@ export function getMenuDataDivision(menu: AppMenuKey, perspectiveDivision?: stri
       return 'CS_ADMIN'
     case 'trouble-ticket':
       return 'NOC_TROUBLESHOOTS'
+    case 'psb-ticket':
+      return 'NOC_TROUBLESHOOTS'
     case 'content-calendar':
     case 'campaigns':
     case 'laporan':
@@ -282,6 +285,8 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return '/jalur'
     case 'trouble-ticket':
       return `/trouble-ticket?division=${division}`
+    case 'psb-ticket':
+      return '/psb-ticket'
     case 'content-calendar':
       return '/content-calendar?division=CREATOR_DIGITAL'
     case 'campaigns':
@@ -382,6 +387,7 @@ function getAccessibleMenus(
       'odp',
       'jalur',
       'trouble-ticket',
+      'psb-ticket',
       'content-calendar',
       'campaigns',
       'laporan',
@@ -433,7 +439,9 @@ function getAccessibleMenus(
       'laporan',
     ])
   } else if (isTechnicianRole(roleUpper)) {
-    menus = menuSet(['list', 'odp', 'jalur', 'trouble-ticket', 'dismantle'])
+    // Teknisi memakai menu "Ticket PSB" (bukan "Data PSB"/list) agar tidak
+    // melihat tiket global.
+    menus = menuSet(['odp', 'jalur', 'trouble-ticket', 'psb-ticket', 'dismantle'])
   } else {
     menus = menuSet([])
   }
@@ -637,6 +645,8 @@ export function canMutateMenu(
       return roleUpper === 'NOC' || isTechnicianRole(roleUpper)
     case 'trouble-ticket':
       return roleUpper === 'CS' || roleUpper === 'ADMIN_CS' || roleUpper === 'NOC' || isTechnicianRole(roleUpper)
+    case 'psb-ticket':
+      return isTechnicianRole(roleUpper)
     case 'content-calendar':
     case 'campaigns':
     case 'laporan':
@@ -673,8 +683,42 @@ export function canDeleteListTickets(role: string | null | undefined) {
   return hasAnyRole(role, ['ADMIN', 'DEVELOPER', 'CS', 'ADMIN_CS', 'NOC'])
 }
 
+/**
+ * Role yang boleh membuat/membatalkan "Ticket PSB" (mendistribusikan data PSB
+ * ke teknisi). Setara CS/Admin CS/NOC, Manager Pemasaran & Pelayanan, SPV Penjualan.
+ */
+export function canDispatchPsbTickets(
+  role?: string | null,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  return (
+    hasAnyRole(role, ['ADMIN', 'DEVELOPER', 'CS', 'ADMIN_CS', 'NOC']) ||
+    isMarketingServiceManager(role, position, division) ||
+    isSalesSupervisor(role, position, subdivision, division)
+  )
+}
+
 export function canImportListTickets(role: string | null | undefined) {
   return hasAnyRole(role, ['ADMIN', 'DEVELOPER', 'ADMIN_CS', 'CS', 'NOC', 'MARKETING', 'CREATOR_DIGITAL'])
+}
+
+/**
+ * Role yang boleh melihat bukti foto pemasangan Ticket PSB (file store):
+ * pengelola Ticket PSB, teknisi, serta role bercakupan nama marketing.
+ */
+export function canAccessPsbTicketPhotos(
+  role?: string | null,
+  position?: string | null,
+  subdivision?: string | null,
+  division?: string | null
+) {
+  return (
+    canDispatchPsbTickets(role, position, subdivision, division) ||
+    isTechnicianRole(role) ||
+    isMarketingNameScopedRole(role)
+  )
 }
 
 export function canAccessTroubleTicketRecords(role: string | null | undefined) {

@@ -6,7 +6,7 @@ import { format } from 'date-fns'
 import { clsx } from 'clsx'
 import { ChevronDown, ChevronUp, Clipboard, Upload, FileText } from 'lucide-react'
 import { toDisplayMarketingName } from '@/lib/marketing-users'
-import { canDeleteListTickets, canManageListTickets, isAdminRole, hasAnyRole } from '@/lib/access'
+import { canDeleteListTickets, canManageListTickets, canDispatchPsbTickets, isAdminRole, hasAnyRole } from '@/lib/access'
 import { Card } from '@/components/ui/Card'
 import { SectionHeading } from '@/components/ui/SectionHeading'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -34,6 +34,13 @@ interface Ticket {
   closedBy?: { name: string } | null
   odpId?: number | null
   portNumber?: number | null
+  assignedTechnicianId?: number | null
+  scheduledDate?: string | null
+  dispatchedAt?: string | null
+  dispatchedBy?: { name: string } | null
+  unassignedAt?: string | null
+  unassignedBy?: { name: string } | null
+  unassignReason?: string | null
 }
 
 interface OdpOption {
@@ -45,6 +52,35 @@ interface OdpOption {
 
 function getVisibleMarketingName(value: string | null | undefined) {
   return toDisplayMarketingName(value) || '-'
+}
+
+/** Tanggal hari ini menurut zona Asia/Jakarta dalam format input date (YYYY-MM-DD). */
+function todayJakartaInputValue() {
+  const shifted = new Date(Date.now() + 7 * 60 * 60 * 1000)
+  return shifted.toISOString().slice(0, 10)
+}
+
+/** Format tanggal jadwal (ISO/UTC midnight) menjadi dd/MM/yyyy tanpa pergeseran zona waktu. */
+function formatScheduleDate(value: string | null | undefined) {
+  if (!value) return '-'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`
+  const d = new Date(value)
+  return isNaN(d.getTime()) ? '-' : format(d, 'dd/MM/yyyy')
+}
+
+/** Format timestamp jejak audit (ISO) menjadi dd/MM/yyyy HH:mm menurut zona Asia/Jakarta. */
+function formatJakartaDateTime(value: string | null | undefined) {
+  if (!value) return '-'
+  const d = new Date(value)
+  if (isNaN(d.getTime())) return '-'
+  const shifted = new Date(d.getTime() + 7 * 60 * 60 * 1000)
+  const day = String(shifted.getUTCDate()).padStart(2, '0')
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0')
+  const year = shifted.getUTCFullYear()
+  const hh = String(shifted.getUTCHours()).padStart(2, '0')
+  const mm = String(shifted.getUTCMinutes()).padStart(2, '0')
+  return `${day}/${month}/${year} ${hh}:${mm}`
 }
 
 const FALLBACK_PACKAGES = ['HOME LITE', 'HOME BASIC', 'HOME STREAM', 'HOME ENTERTAIN', 'HOME SMALL', 'HOME ADVAN']
@@ -98,6 +134,7 @@ interface TicketListProps {
   initialStatus?: string
   initialMarketing?: string
   initialSearch?: string
+  initialPsb?: string
   initialDivision?: string
   pagination?: {
     currentPage: number
@@ -113,7 +150,7 @@ interface TicketListProps {
   defaultTemplateContent?: string
 }
 
-export function TicketList({ tickets, userRole, isSalesSupervisor = false, readOnly = false, initialPeriod, initialStatus, initialMarketing, initialSearch, initialDivision, pagination, counts, defaultTemplateContent = '' }: TicketListProps) {
+export function TicketList({ tickets, userRole, isSalesSupervisor = false, readOnly = false, initialPeriod, initialStatus, initialMarketing, initialSearch, initialPsb, initialDivision, pagination, counts, defaultTemplateContent = '' }: TicketListProps) {
   const router = useRouter()
   const isMarketing = userRole === 'MARKETING'
   const isAdmin = isAdminRole(userRole)
@@ -128,6 +165,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
   const [status, setStatus] = useState(((initialStatus || 'ALL').toUpperCase() === 'PENDING' ? 'ON_PROGRESS' : (initialStatus || 'ALL').toUpperCase()))
   const [marketing, setMarketing] = useState(initialMarketing || '')
   const [search, setSearch] = useState(initialSearch || '')
+  const [psb, setPsb] = useState((initialPsb || 'ALL').toUpperCase())
   const [division, setDivision] = useState((initialDivision || 'ALL').toUpperCase())
   const [kmzEdit, setKmzEdit] = useState<{ id: number; value: string } | null>(null)
   const [summaryTicket, setSummaryTicket] = useState<Ticket | null>(null)
@@ -142,6 +180,13 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
   const [scheduleDate, setScheduleDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [scheduleCopied, setScheduleCopied] = useState(false)
   const [baTicket, setBaTicket] = useState<Ticket | null>(null)
+  const [dispatchModalOpen, setDispatchModalOpen] = useState(false)
+  const [dispatchTechnicianId, setDispatchTechnicianId] = useState('')
+  const [dispatchDate, setDispatchDate] = useState(() => todayJakartaInputValue())
+  const [dispatchSubmitting, setDispatchSubmitting] = useState(false)
+  const [dispatchError, setDispatchError] = useState('')
+  const [technicianOptions, setTechnicianOptions] = useState<Array<{ id: number; name: string; role: string }>>([])
+  const [undispatchingId, setUndispatchingId] = useState<number | null>(null)
   const canCreateBA = hasAnyRole(userRole, ['ADMIN', 'DEVELOPER', 'CS', 'ADMIN_CS'])
   const closeSummaryModal = useCallback(() => {
     setSummaryTicket(null)
@@ -161,7 +206,11 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
     setScheduleModalOpen(false)
     setScheduleCopied(false)
   }, [])
-  const hasModalOpen = !!summaryTicket || !!editTicket || scheduleModalOpen
+  const closeDispatchModal = useCallback(() => {
+    setDispatchModalOpen(false)
+    setDispatchError('')
+  }, [])
+  const hasModalOpen = !!summaryTicket || !!editTicket || scheduleModalOpen || dispatchModalOpen
   
   // Use prop directly
   const defaultTemplate = defaultTemplateContent
@@ -230,6 +279,10 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
         closeScheduleModal()
         return
       }
+      if (dispatchModalOpen) {
+        closeDispatchModal()
+        return
+      }
       if (summaryTicket) {
         closeSummaryModal()
       }
@@ -242,7 +295,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [closeEditModal, closeScheduleModal, closeSummaryModal, editTicket, hasModalOpen, scheduleModalOpen, summaryTicket])
+  }, [closeDispatchModal, closeEditModal, closeScheduleModal, closeSummaryModal, dispatchModalOpen, editTicket, hasModalOpen, scheduleModalOpen, summaryTicket])
 
   // Listen for app:refresh event from custom PullToRefresh component
   useEffect(() => {
@@ -286,12 +339,13 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
     const statusPart = status === 'ALL' ? '' : `&status=${status}`
     const marketingPart = marketing.trim() ? `&marketing=${encodeURIComponent(marketing.trim())}` : ''
     const searchPart = search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ''
+    const psbPart = psb === '1' || psb === '0' ? `&psb=${psb}` : ''
     const divisionPart = isAdmin && division !== 'ALL' ? `&division=${division}` : ''
     const limitPart = pagination?.pageSize && pagination.pageSize !== 25 ? `&limit=${pagination.pageSize}` : ''
-    const url = `${base}${statusPart}${marketingPart}${searchPart}${divisionPart}${limitPart}`
+    const url = `${base}${statusPart}${marketingPart}${searchPart}${psbPart}${divisionPart}${limitPart}`
     router.replace(url)
     router.refresh()
-  }, [division, isAdmin, marketing, month, pagination?.pageSize, router, search, status, year])
+  }, [division, isAdmin, marketing, month, pagination?.pageSize, psb, router, search, status, year])
 
   // Auto-filter when state changes
   useEffect(() => {
@@ -472,7 +526,11 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
   const canEditStatus = canManageRows
   const canBulkDelete = canDelete
   const canCreateSchedule = !readOnly && (role === 'CS' || role === 'ADMIN_CS' || isSalesSupervisor)
-  const colSpan = 10 + (canCreateSchedule ? 1 : 0)
+  const canDispatchPsb = !readOnly && (canDispatchPsbTickets(role) || isSalesSupervisor)
+  // Filter Ticket PSB ditampilkan untuk role yang mengelola distribusi PSB.
+  const canFilterPsb = canDispatchPsbTickets(role) || isAdmin || isSalesSupervisor
+  const canSelectRows = canCreateSchedule || canDispatchPsb
+  const colSpan = 10 + (canSelectRows ? 1 : 0)
   const divisionDescriptions: Record<string, string> = {
     ALL: 'Menampilkan seluruh data PSB pada periode terpilih.',
     PENJUALAN: 'Perspektif Penjualan menampilkan seluruh data PSB dan tetap cocok dipakai bersama filter marketing.',
@@ -619,6 +677,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
       if (status !== 'ALL') params.set('status', status)
       if (marketing) params.set('marketing', marketing)
       if (search) params.set('search', search)
+      if (psb === '1' || psb === '0') params.set('psb', psb)
 
       const res = await fetch(`/api/tickets?${params.toString()}`)
       if (!res.ok) throw new Error('Failed to fetch data for export')
@@ -629,14 +688,16 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
         'Tanggal Lahir': ticket.birthDate ? format(new Date(ticket.birthDate), 'dd/MM/yyyy') : '-',
         'Maps Lokasi': ticket.locationMap,
         'Tgl Request': format(new Date(ticket.requestDate), 'dd/MM/yyyy'),
-        'Tgl Terpasang': ticket.installedDate ? format(new Date(ticket.installedDate), 'dd/MM/yyyy') : '-',
+        'Tanggal Pemasangan': ticket.installedDate ? format(new Date(ticket.installedDate), 'dd/MM/yyyy') : '-',
         'Paket': ticket.package,
         'Marketing': toDisplayMarketingName(ticket.marketingName),
+        'Nama Teknisi': ticket.teknisi || '-',
         'Pengawalan': ticket.pengawalan || '-',
         'KMZ': ticket.kmz || '-',
         'Keterangan': ticket.description || '-',
         'Pembayaran': ticket.pembayaran || '-',
         'Status': ticket.status,
+        'Status PSB': (ticket.status || '').toUpperCase() === 'CLOSE' ? 'TERPASANG' : 'BELUM TERPASANG',
         'No HP': ticket.phoneNumber,
         'Ditutup Oleh': ticket.closedBy?.name || '-'
       }))
@@ -675,8 +736,9 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
     const statusPart = status === 'ALL' ? '' : `&status=${status}`
     const marketingPart = marketing.trim() ? `&marketing=${encodeURIComponent(marketing.trim())}` : ''
     const searchPart = search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ''
+    const psbPart = psb === '1' || psb === '0' ? `&psb=${psb}` : ''
     const limitPart = newLimit !== 25 ? `&limit=${newLimit}` : ''
-    const url = `${base}${statusPart}${marketingPart}${searchPart}${limitPart}`
+    const url = `${base}${statusPart}${marketingPart}${searchPart}${psbPart}${limitPart}`
     router.replace(url)
     router.refresh()
   }
@@ -803,6 +865,103 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
     setScheduleModalOpen(true)
   }
 
+  const handleOpenDispatch = async () => {
+    if (!canDispatchPsb) return
+    if (selectedTicketIds.length === 0) return
+    setDispatchError('')
+    setDispatchModalOpen(true)
+    if (technicianOptions.length === 0) {
+      try {
+        const res = await fetch('/api/users?role=TEKNISI,TROUBLESHOOTS,DISMANTLE')
+        const data = await res.json().catch(() => [])
+        if (res.ok && Array.isArray(data)) {
+          setTechnicianOptions(
+            data.map((u: { id: number; name: string; role: string }) => ({ id: u.id, name: u.name, role: u.role }))
+          )
+        }
+      } catch {
+        // Biarkan kosong; dropdown menampilkan pesan bila gagal dimuat.
+      }
+    }
+  }
+
+  const handleSubmitDispatch = async () => {
+    if (!canDispatchPsb) return
+    if (selectedTicketIds.length === 0) {
+      setDispatchError('Pilih minimal satu data terlebih dahulu.')
+      return
+    }
+    const technicianId = parseInt(dispatchTechnicianId, 10)
+    if (!Number.isFinite(technicianId)) {
+      setDispatchError('Pilih teknisi terlebih dahulu.')
+      return
+    }
+    setDispatchSubmitting(true)
+    setDispatchError('')
+    try {
+      const res = await fetch('/api/tickets/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: selectedTicketIds, technicianId, scheduledDate: dispatchDate || undefined }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setDispatchError((data as { error?: string })?.error || 'Gagal membuat Ticket PSB')
+        return
+      }
+      setDispatchModalOpen(false)
+      setSelectedTicketIds([])
+      router.refresh()
+    } catch {
+      setDispatchError('Terjadi kesalahan saat membuat Ticket PSB.')
+    } finally {
+      setDispatchSubmitting(false)
+    }
+  }
+
+  const handleUndispatch = async (ticketId: number) => {
+    if (!canDispatchPsb) return
+    if (!confirm('Batalkan Ticket PSB untuk data ini? Tiket kembali OPEN dan teknisi dilepas.')) return
+    const reasonInput = window.prompt('Alasan pembatalan Ticket PSB (opsional):')
+    if (reasonInput === null) return
+    const reason = reasonInput.trim()
+    setUndispatchingId(ticketId)
+    try {
+      const res = await fetch('/api/tickets/undispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [ticketId], reason: reason || undefined }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        alert((data as { error?: string })?.error || 'Gagal membatalkan Ticket PSB')
+        return
+      }
+      setTicketsState((prev) =>
+        prev.map((t) =>
+          t.id === ticketId
+            ? {
+                ...t,
+                status: 'OPEN',
+                teknisi: null,
+                assignedTechnicianId: null,
+                scheduledDate: null,
+                dispatchedAt: null,
+                dispatchedBy: null,
+                unassignedAt: new Date().toISOString(),
+                unassignReason: reason || null,
+              }
+            : t
+        )
+      )
+      router.refresh()
+    } catch {
+      alert('Terjadi kesalahan saat membatalkan Ticket PSB')
+    } finally {
+      setUndispatchingId(null)
+    }
+  }
+
   const handleCopySchedule = async () => {
     try {
       const selectedTickets = ticketsState.filter((t) => selectedSet.has(t.id))
@@ -863,38 +1022,38 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
         </div>
       </div>
 
-      <Card className="flex w-full flex-col p-3 md:flex-row md:items-center md:justify-between md:gap-4">
-        <div className="grid w-full grid-cols-2 gap-2 md:w-auto md:flex md:flex-row md:items-center md:gap-4">
-          <div className="flex flex-col min-w-0">
+      <Card className="flex w-full flex-col gap-2 p-3 md:flex-row md:flex-nowrap md:items-end md:gap-3">
+        <div className="grid w-full grid-cols-2 gap-2 md:flex md:min-w-0 md:flex-1 md:flex-nowrap md:items-end md:gap-3">
+          <div className="flex min-w-0 flex-col md:flex-1">
             <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Bulan</span>
             <select
               value={month}
               onChange={(e) => setMonth(Number(e.target.value))}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-36"
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
             >
               {months.map((m, i) => (
                 <option key={i} value={i + 1}>{m}</option>
               ))}
             </select>
           </div>
-          <div className="flex flex-col min-w-0">
+          <div className="flex min-w-0 flex-col md:flex-1">
             <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Tahun</span>
             <select
               value={year}
               onChange={(e) => setYear(Number(e.target.value))}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-28"
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
             >
               {years.map((y) => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
           </div>
-          <div className="flex flex-col min-w-0">
+          <div className="flex min-w-0 flex-col md:flex-1">
             <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Status</span>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value.toUpperCase())}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-32"
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
             >
               <option value="ALL">Semua</option>
               <option value="OPEN">OPEN</option>
@@ -902,13 +1061,27 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
               <option value="CLOSE">CLOSE</option>
             </select>
           </div>
+          {canFilterPsb && (
+            <div className="flex min-w-0 flex-col md:flex-1">
+              <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Ticket PSB</span>
+              <select
+                value={psb}
+                onChange={(e) => setPsb(e.target.value.toUpperCase())}
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              >
+                <option value="ALL">Semua</option>
+                <option value="1">Sudah Didistribusikan</option>
+                <option value="0">Belum Didistribusikan</option>
+              </select>
+            </div>
+          )}
           {isAdmin && (
-            <div className="hidden min-w-0 flex-col md:flex">
+            <div className="hidden min-w-0 flex-col md:flex md:flex-1">
               <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Divisi</span>
               <select
                 value={division}
                 onChange={(e) => setDivision(e.target.value.toUpperCase())}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-44"
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
               >
                 <option value="ALL">Semua Division</option>
                 <option value="PENJUALAN">Penjualan</option>
@@ -919,37 +1092,49 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
             </div>
           )}
           {userRole !== 'MARKETING' && (
-            <div className="flex flex-col min-w-0">
+            <div className="flex min-w-0 flex-col md:flex-1">
               <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Marketing</span>
               <input
                 type="text"
                 value={marketing}
                 onChange={(e) => setMarketing(e.target.value)}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-40"
+                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                 placeholder="Cari nama..."
               />
             </div>
           )}
-          <div className="col-span-2 flex flex-col min-w-0 md:col-span-1">
+          <div className="col-span-2 flex min-w-0 flex-col md:col-span-1 md:flex-1">
             <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Cari Tiket</span>
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-52"
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
               placeholder="Nama, No Tiket..."
             />
           </div>
-          <div className="col-span-2 grid grid-cols-2 gap-2 md:col-span-1 md:flex md:items-end md:pt-3 md:space-x-2 md:justify-end">
+        </div>
+        <div className="flex shrink-0 flex-row flex-nowrap items-center justify-end gap-2">
             {canCreateSchedule && (
               <button
                 type="button"
                 onClick={handleOpenSchedule}
                 disabled={selectedTicketIds.length === 0}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 md:w-auto disabled:opacity-60"
+                className="whitespace-nowrap rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 sm:w-auto disabled:opacity-60"
                 title={selectedTicketIds.length === 0 ? 'Pilih minimal satu data dulu' : 'Buat jadwal dari data terpilih'}
               >
-                Buat Jadwal ({selectedTicketIds.length})
+                Jadwal ({selectedTicketIds.length})
+              </button>
+            )}
+            {canDispatchPsb && (
+              <button
+                type="button"
+                onClick={handleOpenDispatch}
+                disabled={selectedTicketIds.length === 0}
+                className="whitespace-nowrap rounded-md border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-700 dark:bg-indigo-950 dark:text-indigo-200 dark:hover:bg-indigo-900 sm:w-auto"
+                title={selectedTicketIds.length === 0 ? 'Pilih minimal satu data dulu' : 'Buat Ticket PSB untuk teknisi'}
+              >
+                Ticket ({selectedTicketIds.length})
               </button>
             )}
             {canManageRows && (
@@ -964,12 +1149,12 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                 <button
                   onClick={handleImportClick}
                   disabled={isImporting}
-                  className="hidden w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 md:inline-flex md:w-auto disabled:opacity-60"
+                  className="hidden whitespace-nowrap rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 md:inline-flex sm:w-auto disabled:opacity-60"
                   title="Import Excel (Admin/CS/NOC)"
                 >
                   <span className="inline-flex items-center gap-2">
                     <Upload className="h-4 w-4" />
-                    {isImporting ? 'Mengimpor...' : 'Import Excel'}
+                    {isImporting ? 'Mengimpor...' : 'Import'}
                   </span>
                 </button>
               </>
@@ -977,21 +1162,20 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
             <button
               onClick={handleExportExcel}
               disabled={isExporting}
-              className="hidden w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 md:inline-flex md:w-auto disabled:opacity-60"
+              className="hidden whitespace-nowrap rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 md:inline-flex sm:w-auto disabled:opacity-60"
             >
-              {isExporting ? 'Mengekspor...' : 'Ekspor ke Excel'}
+              {isExporting ? 'Mengekspor...' : 'Ekspor'}
             </button>
             {canBulkDelete && (
               <button
                 onClick={handleBulkDelete}
                 disabled={isBulkDeleting}
-                className="w-full rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white md:w-auto disabled:opacity-60"
+                className="whitespace-nowrap rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white sm:w-auto disabled:opacity-60"
                 title="Hapus semua data sesuai filter"
               >
-                {isBulkDeleting ? 'Menghapus...' : 'Hapus Semua'}
+                {isBulkDeleting ? 'Menghapus...' : 'Hapus'}
               </button>
             )}
-          </div>
         </div>
       </Card>
 
@@ -1021,7 +1205,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
         ) : currentTickets.map((ticket, index) => (
           <Card key={ticket.id} className="overflow-hidden p-0">
             <div className="flex min-w-0 items-center gap-2 p-3">
-              {canCreateSchedule && (
+              {canSelectRows && (
                 <input
                   type="checkbox"
                   checked={selectedSet.has(ticket.id)}
@@ -1055,6 +1239,17 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                 <div className="truncate text-[11px] text-ink-muted">
                   #{startingNumber - index} · {format(new Date(ticket.requestDate), 'dd/MM/yyyy')} · {ticket.package || '-'}
                 </div>
+                {ticket.assignedTechnicianId && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+                      Ticket PSB
+                    </span>
+                    <span className="text-[10px] text-ink-muted">
+                      {ticket.teknisi || '-'}
+                      {ticket.scheduledDate ? ` · ${formatScheduleDate(ticket.scheduledDate)}` : ''}
+                    </span>
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -1089,6 +1284,30 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                     <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Pengawalan</span>
                     <span className="capitalize">{ticket.pengawalan || '-'}</span>
                   </div>
+                  {ticket.assignedTechnicianId && (
+                    <div className="col-span-2">
+                      <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Ticket PSB</span>
+                      <span>
+                        {ticket.teknisi || '-'}
+                        {ticket.scheduledDate ? ` · Jadwal ${formatScheduleDate(ticket.scheduledDate)}` : ''}
+                      </span>
+                    </div>
+                  )}
+                  {ticket.dispatchedAt && (
+                    <div className="col-span-2">
+                      <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Dijadwalkan Oleh</span>
+                      <span>{ticket.dispatchedBy?.name || 'CS'} · {formatJakartaDateTime(ticket.dispatchedAt)}</span>
+                    </div>
+                  )}
+                  {ticket.unassignedAt && (
+                    <div className="col-span-2">
+                      <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Dibatalkan Oleh</span>
+                      <span className="text-amber-700 dark:text-amber-400">
+                        {ticket.unassignedBy?.name || '-'} · {formatJakartaDateTime(ticket.unassignedAt)}
+                        {ticket.unassignReason ? ` — ${ticket.unassignReason}` : ''}
+                      </span>
+                    </div>
+                  )}
                   <div className="col-span-2">
                     <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Keterangan</span>
                     <span className="line-clamp-2 whitespace-pre-wrap">{ticket.description || '-'}</span>
@@ -1162,6 +1381,15 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                             Create BA
                           </button>
                         )}
+                        {ticket.assignedTechnicianId && ticket.status !== 'CLOSE' && (
+                          <button
+                            onClick={() => handleUndispatch(ticket.id)}
+                            disabled={undispatchingId === ticket.id}
+                            className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            {undispatchingId === ticket.id ? 'Membatalkan...' : 'Batal Ticket PSB'}
+                          </button>
+                        )}
                       </>
                     ) : (
                       ticket.status === 'CLOSE' && (
@@ -1182,7 +1410,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
         <table className="min-w-full border-collapse">
           <thead className="hidden bg-gray-50 md:table-header-group dark:bg-gray-900">
             <tr>
-              {canCreateSchedule && (
+              {canSelectRows && (
                 <th className="hidden md:table-cell px-3 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-300">
                   <input
                     type="checkbox"
@@ -1209,7 +1437,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
             {currentTickets.map((ticket, index) => (
               <Fragment key={ticket.id}>
                 <tr key={ticket.id} className={clsx("hover:bg-gray-50 dark:hover:bg-gray-700", !isMarketing && "transition-colors")}>
-                  {canCreateSchedule && (
+                  {canSelectRows && (
                     <td className="hidden md:table-cell whitespace-nowrap px-3 py-3 text-xs text-gray-500 dark:text-gray-400">
                       <input
                         type="checkbox"
@@ -1260,6 +1488,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                     </div>
                   </td>
                   <td className="hidden md:table-cell px-3 py-3 text-xs">
+                    <div className="flex flex-col items-center gap-1">
                     <span className={clsx(
                       'inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-center font-semibold leading-tight',
                       (ticket.status === 'ON_PROGRESS' || ticket.status === 'PENDING') ? 'text-[9px] whitespace-normal max-w-[70px]' : 'text-[10px] whitespace-nowrap',
@@ -1273,6 +1502,15 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                     )}>
                       {(ticket.status === 'PENDING' ? 'ON_PROGRESS' : ticket.status).replace(/_/g, ' ')}
                     </span>
+                    {ticket.assignedTechnicianId && (
+                      <span
+                        className="inline-flex items-center justify-center whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300"
+                        title={`Ticket PSB · ${ticket.teknisi || '-'}${ticket.scheduledDate ? ` · ${formatScheduleDate(ticket.scheduledDate)}` : ''}`}
+                      >
+                        Ticket PSB
+                      </span>
+                    )}
+                    </div>
                   </td>
                   <td className="hidden md:table-cell whitespace-nowrap px-3 py-3 text-xs text-blue-600 dark:text-blue-400">
                     <a
@@ -1375,6 +1613,32 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                                   </select>
                                 ) : ticket.pembayaran || '-',
                               },
+                              {
+                                label: 'Ticket PSB',
+                                value: ticket.assignedTechnicianId ? (
+                                  <span className="font-medium text-indigo-600 dark:text-indigo-300">
+                                    {ticket.teknisi || '-'}
+                                    {ticket.scheduledDate ? ` · Jadwal ${formatScheduleDate(ticket.scheduledDate)}` : ''}
+                                  </span>
+                                ) : '-',
+                              },
+                              {
+                                label: 'Dijadwalkan Oleh',
+                                value: ticket.dispatchedAt
+                                  ? `${ticket.dispatchedBy?.name || 'CS'} · ${formatJakartaDateTime(ticket.dispatchedAt)}`
+                                  : '-',
+                              },
+                              ...(ticket.unassignedAt
+                                ? [{
+                                    label: 'Dibatalkan Oleh',
+                                    value: (
+                                      <span className="font-medium text-amber-700 dark:text-amber-400">
+                                        {ticket.unassignedBy?.name || '-'} · {formatJakartaDateTime(ticket.unassignedAt)}
+                                        {ticket.unassignReason ? ` — ${ticket.unassignReason}` : ''}
+                                      </span>
+                                    ),
+                                  }]
+                                : []),
                               { label: 'Ditutup Oleh', value: ticket.closedBy?.name || '-' },
                             ]}
                           />
@@ -1434,6 +1698,15 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                                   >
                                     <FileText size={13} />
                                     Create BA
+                                  </button>
+                                )}
+                                {ticket.assignedTechnicianId && ticket.status !== 'CLOSE' && (
+                                  <button
+                                    onClick={() => handleUndispatch(ticket.id)}
+                                    disabled={undispatchingId === ticket.id}
+                                    className="rounded-md bg-amber-50 text-amber-700 px-3 py-2 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50 border border-amber-200"
+                                  >
+                                    {undispatchingId === ticket.id ? 'Membatalkan...' : 'Batal Ticket PSB'}
                                   </button>
                                 )}
                               </>
@@ -1834,6 +2107,92 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                 </button>
               </div>
             </form>
+          </div>
+          </div>
+        </div>
+      )}
+
+      {dispatchModalOpen && (
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto bg-gray-950/80 p-4 backdrop-blur-sm"
+          onClick={closeDispatchModal}
+        >
+          <div className="flex min-h-full items-center justify-center">
+          <div
+            className="flex max-h-[calc(100vh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 px-4 py-3 sm:px-6 sm:py-4">
+              <SectionHeading
+                title="Buat Ticket PSB"
+                description={`${selectedTicketIds.length} data dipilih untuk dikirim ke teknisi.`}
+              />
+              <button
+                onClick={closeDispatchModal}
+                className="rounded-md p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-300"
+              >
+                <span className="sr-only">Close</span>
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-6">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Teknisi</label>
+                <select
+                  value={dispatchTechnicianId}
+                  onChange={(e) => setDispatchTechnicianId(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                >
+                  <option value="">- Pilih Teknisi -</option>
+                  {technicianOptions.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+                {technicianOptions.length === 0 && (
+                  <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                    Memuat daftar teknisi... (jika tetap kosong, muat ulang halaman)
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Tanggal Pemasangan</label>
+                <input
+                  type="date"
+                  value={dispatchDate}
+                  onChange={(e) => setDispatchDate(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                />
+                <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">Teknisi akan melihat tiket ini pada tanggal tersebut.</p>
+              </div>
+
+              {dispatchError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+                  {dispatchError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 border-t border-gray-100 bg-white px-6 py-4 dark:border-gray-700 dark:bg-gray-800">
+              <button
+                type="button"
+                onClick={closeDispatchModal}
+                className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitDispatch}
+                disabled={dispatchSubmitting || technicianOptions.length === 0}
+                className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {dispatchSubmitting ? 'Mengirim...' : `Kirim ke Teknisi (${selectedTicketIds.length})`}
+              </button>
+            </div>
           </div>
           </div>
         </div>

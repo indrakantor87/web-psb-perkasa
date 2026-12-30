@@ -22,8 +22,11 @@ async function ensurePushTokenTableOnce() {
         );
       `)
       .then(async () => {
+        // Kolom userId ditambahkan idempoten untuk notifikasi per-user (tepat sasaran).
+        await prisma.$executeRawUnsafe(`ALTER TABLE "DevicePushToken" ADD COLUMN IF NOT EXISTS "userId" INTEGER;`)
         await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "DevicePushToken_token_key" ON "DevicePushToken"("token");`)
         await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "DevicePushToken_role_idx" ON "DevicePushToken"("userRole");`)
+        await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "DevicePushToken_user_idx" ON "DevicePushToken"("userId");`)
       })
       .catch((e) => {
         ensured = null
@@ -54,19 +57,21 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
   const token = String(body.token ?? '').trim()
   const platform = String(body.platform ?? 'unknown').trim() || 'unknown'
-  // Role diambil dari sesi (bukan body) agar tidak bisa dipalsukan klien.
+  // Role & userId diambil dari sesi (bukan body) agar tidak bisa dipalsukan klien.
   const userRole = String(session.user.role ?? '').trim() || null
+  const userId = Number.isFinite(Number(session.user.id)) ? Math.trunc(Number(session.user.id)) : null
 
   if (!token || token.length < 20) return NextResponse.json({ error: 'Invalid token' }, { status: 400 })
 
   await prisma.$executeRawUnsafe(
-    `INSERT INTO "DevicePushToken" ("token","platform","userRole","createdAt","updatedAt","lastSeenAt")
-     VALUES ($1,$2,$3,NOW(),NOW(),NOW())
+    `INSERT INTO "DevicePushToken" ("token","platform","userRole","userId","createdAt","updatedAt","lastSeenAt")
+     VALUES ($1,$2,$3,$4,NOW(),NOW(),NOW())
      ON CONFLICT ("token")
-     DO UPDATE SET "platform" = EXCLUDED."platform", "userRole" = EXCLUDED."userRole", "updatedAt" = NOW(), "lastSeenAt" = NOW();`,
+     DO UPDATE SET "platform" = EXCLUDED."platform", "userRole" = EXCLUDED."userRole", "userId" = EXCLUDED."userId", "updatedAt" = NOW(), "lastSeenAt" = NOW();`,
     token,
     platform,
-    userRole
+    userRole,
+    userId
   )
 
   return NextResponse.json({ ok: true })

@@ -28,6 +28,13 @@ export type TicketListRow = {
   status: string
   pembayaran: string | null
   hasPhoto: boolean
+  assignedTechnicianId?: number | null
+  scheduledDate?: Date | null
+  dispatchedAt?: Date | null
+  dispatchedBy?: { name: string } | null
+  unassignedAt?: Date | null
+  unassignedBy?: { name: string } | null
+  unassignReason?: string | null
   closedBy: { name: string; role: string } | null
 }
 
@@ -49,6 +56,7 @@ type Args = {
   status: string
   marketing: string
   search: string
+  psb?: string | null
   page: number
   pageSize: number
 }
@@ -91,6 +99,7 @@ async function queryTicketsList(args: Args) {
     status,
     marketing,
     search,
+    psb,
     page,
     pageSize,
   } = args
@@ -143,6 +152,10 @@ async function queryTicketsList(args: Args) {
       }
     }
 
+    // Filter khusus Ticket PSB: '1' sudah didistribusikan ke teknisi, '0' belum.
+    if (psb === '1') appendAnd({ assignedTechnicianId: { not: null } })
+    else if (psb === '0') appendAnd({ assignedTechnicianId: null })
+
     const isManager = isMarketingServiceManager(role, position, userDivision)
     const isSupervisor = isSalesSupervisor(role, position, userSubdivision, userDivision)
     if ((!isMarketingNameScopedRole(role) || isManager || isSupervisor) && marketing && marketing.trim()) {
@@ -192,6 +205,13 @@ async function queryTicketsList(args: Args) {
       status: true,
       pembayaran: true,
       hasPhoto: true,
+      assignedTechnicianId: true,
+      scheduledDate: true,
+      dispatchedAt: true,
+      dispatchedBy: { select: { name: true } },
+      unassignedAt: true,
+      unassignedBy: { select: { name: true } },
+      unassignReason: true,
       closedBy: {
         select: {
           name: true,
@@ -215,6 +235,13 @@ async function queryTicketsList(args: Args) {
       kmz: true,
       priority: true,
       status: true,
+      assignedTechnicianId: true,
+      scheduledDate: true,
+      dispatchedAt: true,
+      dispatchedBy: { select: { name: true } },
+      unassignedAt: true,
+      unassignedBy: { select: { name: true } },
+      unassignReason: true,
       closedBy: {
         select: {
           name: true,
@@ -277,19 +304,47 @@ async function queryTicketsList(args: Args) {
               hasPhoto: false,
             })) as unknown as TicketListRow[]
           } catch {
-            const selectMinimalNoRelation = { ...selectMinimal, closedBy: undefined } as unknown as Prisma.TicketSelect
+            // Jaring pengaman terakhir: hanya kolom inti yang pasti ada (tanpa
+            // relasi & tanpa kolom audit baru), agar daftar tidak pernah kosong
+            // hanya karena kolom baru belum termigrasi di database.
+            const selectLegacy = {
+              id: true,
+              customerName: true,
+              birthDate: true,
+              locationMap: true,
+              requestDate: true,
+              installedDate: true,
+              package: true,
+              marketingName: true,
+              description: true,
+              phoneNumber: true,
+              pengawalan: true,
+              kmz: true,
+              priority: true,
+              status: true,
+              assignedTechnicianId: true,
+              scheduledDate: true,
+              dispatchedAt: true,
+            } satisfies Prisma.TicketSelect
             const rows = await prisma.ticket.findMany({
               where,
               orderBy: orderByFallback,
               skip,
               take: pageSize,
-              select: selectMinimalNoRelation,
+              select: selectLegacy,
             })
             return rows.map((t) => ({
-              ...(t as unknown as Omit<TicketListRow, 'teknisi' | 'pembayaran' | 'hasPhoto' | 'closedBy'>),
+              ...(t as unknown as Omit<
+                TicketListRow,
+                'teknisi' | 'pembayaran' | 'hasPhoto' | 'closedBy'
+              >),
               teknisi: null,
               pembayaran: null,
               hasPhoto: false,
+              dispatchedBy: null,
+              unassignedAt: null,
+              unassignedBy: null,
+              unassignReason: null,
               closedBy: null,
             })) as unknown as TicketListRow[]
           }

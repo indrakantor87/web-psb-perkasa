@@ -11,6 +11,7 @@ import {
   MapPin,
   MapPinned,
   Megaphone,
+  PackageCheck,
   ShieldCheck,
   UserPlus,
   Wifi,
@@ -48,6 +49,7 @@ export const mobileMenuEntries: MobileMenuEntry[] = [
   { key: 'odp', label: 'Port ODP', detail: 'Cek kapasitas dan pelanggan', group: 'Operasional', activePath: '/odp', icon: Wifi, tone: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' },
   { key: 'jalur', label: 'Jalur Jaringan', shortLabel: 'Jalur', detail: 'Peta jalur kabel & titik splice', group: 'Operasional', activePath: '/jalur', icon: MapPinned, tone: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' },
   { key: 'trouble-ticket', label: 'Trouble Ticket', shortLabel: 'TT', detail: 'Pantau gangguan jaringan', group: 'Operasional', activePath: '/trouble-ticket', icon: ShieldCheck, tone: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' },
+  { key: 'psb-ticket', label: 'Ticket PSB', shortLabel: 'PSB', detail: 'Pemasangan PSB hari ini', group: 'Operasional', activePath: '/psb-ticket', icon: PackageCheck, tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
   { key: 'content-calendar', label: 'Calendar', detail: 'Jadwal konten', group: 'Digital', activePath: '/content-calendar', icon: CalendarDays, tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
   { key: 'campaigns', label: 'Campaign', detail: 'Kelola campaign', group: 'Digital', activePath: '/campaigns', icon: Megaphone, tone: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300' },
   { key: 'laporan', label: 'Laporan', detail: 'Laporan performa konten harian', group: 'Digital', activePath: '/laporan', icon: FileText, tone: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-950/60 dark:text-fuchsia-300' },
@@ -58,6 +60,7 @@ export const mobileMenuEntries: MobileMenuEntry[] = [
 export const MOBILE_PRIMARY_ORDER: MobileMenuKey[] = [
   'list',
   'trouble-ticket',
+  'psb-ticket',
   'odp',
   'jalur',
   'cs-report',

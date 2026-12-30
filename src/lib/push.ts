@@ -161,6 +161,57 @@ export async function listAllPushTokens() {
   }
 }
 
+/** Token perangkat milik user tertentu (notifikasi tepat sasaran per-user). */
+export async function listPushTokensForUsers(userIds: number[]) {
+  if (!Array.isArray(userIds) || userIds.length === 0) return []
+  const ids = Array.from(
+    new Set(
+      userIds
+        .map((v) => Math.trunc(Number(v)))
+        .filter((n) => Number.isFinite(n) && n > 0)
+    )
+  )
+  if (ids.length === 0) return []
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ token: string }>>(
+      `SELECT "token"
+       FROM "DevicePushToken"
+       WHERE "token" IS NOT NULL
+         AND "userId" = ANY($1::int[])
+       ORDER BY "lastSeenAt" DESC
+       LIMIT 5000;`,
+      ids
+    )
+    return rows.map((r) => String(r.token ?? '').trim()).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Token lama yang belum menyimpan `userId` (aplikasi versi sebelum pembaruan).
+ * Dipakai sebagai fallback per-role agar notifikasi tidak hilang.
+ */
+export async function listLegacyPushTokensForRoles(roles: string[]) {
+  if (!Array.isArray(roles) || roles.length === 0) return []
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ token: string }>>(
+      `SELECT "token"
+       FROM "DevicePushToken"
+       WHERE "token" IS NOT NULL
+         AND "userId" IS NULL
+         AND COALESCE("userRole",'') <> ''
+         AND "userRole" = ANY($1::text[])
+       ORDER BY "lastSeenAt" DESC
+       LIMIT 5000;`,
+      roles
+    )
+    return rows.map((r) => String(r.token ?? '').trim()).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
 /** Kirim notifikasi ke seluruh perangkat yang terdaftar. */
 export async function sendPushToAllDevices(payload: PushPayload) {
   const tokens = await listAllPushTokens()
@@ -171,4 +222,20 @@ export async function sendPushToAllDevices(payload: PushPayload) {
 export async function sendPushToRoles(roles: string[], payload: PushPayload) {
   const tokens = await listPushTokensForRoles(roles)
   await sendFcmV1(tokens, payload)
+}
+
+/**
+ * Kirim notifikasi ke perangkat milik user tertentu saja.
+ * `fallbackRoles` (opsional) mengirim juga ke token lama (`userId IS NULL`) ber-role
+ * tersebut agar perangkat yang belum diperbarui tetap menerima notifikasi.
+ */
+export async function sendPushToUsers(
+  userIds: number[],
+  payload: PushPayload,
+  fallbackRoles?: string[]
+) {
+  const tokens = await listPushTokensForUsers(userIds)
+  const legacy = fallbackRoles?.length ? await listLegacyPushTokensForRoles(fallbackRoles) : []
+  const merged = Array.from(new Set([...tokens, ...legacy]))
+  await sendFcmV1(merged, payload)
 }

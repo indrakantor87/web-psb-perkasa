@@ -1,6 +1,6 @@
 'use client'
 
-import { User, LogOut, ChevronDown, LayoutDashboard, FileInput, List, Ban, Wifi, MapPin, MapPinned, ClipboardList, Wrench, Calendar, Target, FileText, TrendingUp, Fingerprint, Boxes, UserPlus } from 'lucide-react'
+import { User, LogOut, ChevronDown, LayoutDashboard, FileInput, List, Ban, Wifi, MapPin, MapPinned, ClipboardList, Wrench, Calendar, Target, FileText, TrendingUp, Fingerprint, Boxes, UserPlus, PackageCheck } from 'lucide-react'
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
@@ -9,8 +9,9 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { clsx } from 'clsx'
 import { useTheme } from 'next-themes'
 import type { SessionUser } from '@/lib/auth'
-import { canAccessMenu, canAccessSettingsPage, canShowMenuInNavigation, getDivisionFromRole, getMenuHref, isReadOnlyRole, isTechnicianRole } from '@/lib/access'
+import { canAccessMenu, canAccessSettingsPage, canDispatchPsbTickets, canShowMenuInNavigation, getDivisionFromRole, getMenuHref, isReadOnlyRole, isTechnicianRole } from '@/lib/access'
 import { SecurityAlertsListener } from '@/components/SecurityAlertsListener'
+import { PsbMenuBadge, type PsbBadgeKind } from '@/components/PsbMenuBadge'
 import { normalizeUserDivision } from '@/lib/user-division'
 
 function formatDivisionLabel(division?: string | null) {
@@ -22,6 +23,7 @@ type HeaderNavLink = {
   label: string
   icon: typeof LayoutDashboard
   matchDivision?: string
+  badgeKind?: PsbBadgeKind
 }
 
 type HeaderNavGroup = {
@@ -65,6 +67,11 @@ export function Header({ user }: { user: SessionUser }) {
   // HR: menu Absensi tetap di navigasi operasional (bagian dari operasional HR).
   const isHr = roleUpper === 'HR'
   const isTechnician = isTechnicianRole(roleUpper)
+  // Badge jumlah pada menu: Teknisi (Ticket PSB belum terpasang hari ini)
+  // dan CS/Admin CS (PSB menunggu didistribusikan).
+  const canDispatchPsb = canDispatchPsbTickets(user?.role, user?.position, user?.subdivision, user?.division)
+  const listBadgeKind: PsbBadgeKind | undefined = !isTechnician && canDispatchPsb ? 'cs-unassigned' : undefined
+  const psbTicketBadgeKind: PsbBadgeKind | undefined = isTechnician ? 'technician-today' : undefined
   const roleDivision = getDivisionFromRole(user?.role)
   const divisionLabel = formatDivisionLabel(user?.division)
   const currentDivisionParam = (searchParams.get('division') || '').trim().toUpperCase()
@@ -150,7 +157,7 @@ export function Header({ user }: { user: SessionUser }) {
   const flatLinks: HeaderNavLink[] = [
         ...(canAccessMenu(user?.role, 'dashboard', user?.position, user?.subdivision, user?.division) ? [{ href: '/', label: 'Dashboard', icon: LayoutDashboard }] : []),
         ...(canShowMenuInNavigation(user?.role, 'input', user?.position, user?.subdivision, user?.division) ? [{ href: getMenuHref('input', roleDivision), label: 'Input PSB', icon: FileInput }] : []),
-        ...(canAccessMenu(user?.role, 'list') ? [{ href: getMenuHref('list', roleDivision), label: 'List Data', icon: List }] : []),
+        ...(canAccessMenu(user?.role, 'list') ? [{ href: getMenuHref('list', roleDivision), label: 'List Data', icon: List, badgeKind: listBadgeKind }] : []),
         ...(canAccessMenu(user?.role, 'daily-activity', user?.position, user?.subdivision) ? [{ href: '/daily-activity', label: 'Daily Activity', icon: ClipboardList }] : []),
         ...(canAccessMenu(user?.role, 'inventory', user?.position, user?.subdivision, user?.division) ? [{ href: '/inventory', label: 'Inventory', icon: Boxes }] : []),
         ...(canShowMenuInNavigation(user?.role, 'cs-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/cs-report', label: 'Laporan', icon: FileText }] : []),
@@ -173,10 +180,13 @@ export function Header({ user }: { user: SessionUser }) {
 
   const ticketingLinks: HeaderNavLink[] = [
           ...(canAccessMenu(user?.role, 'list')
-            ? [{ href: isAdmin || isDeveloper ? '/list?division=ALL' : getMenuHref('list', roleDivision), label: 'Data PSB', icon: List }]
+            ? [{ href: isAdmin || isDeveloper ? '/list?division=ALL' : getMenuHref('list', roleDivision), label: 'Data PSB', icon: List, badgeKind: listBadgeKind }]
             : []),
           ...(canAccessMenu(user?.role, 'trouble-ticket')
             ? [{ href: getMenuHref('trouble-ticket', roleDivision), label: 'Trouble Ticket', icon: ClipboardList }]
+            : []),
+          ...(canAccessMenu(user?.role, 'psb-ticket')
+            ? [{ href: getMenuHref('psb-ticket', roleDivision), label: 'Ticket PSB', icon: PackageCheck, badgeKind: psbTicketBadgeKind }]
             : []),
           ...(canAccessMenu(user?.role, 'dismantle')
             ? [{ href: getMenuHref('dismantle', roleDivision), label: 'Dismantle', icon: Wrench }]
@@ -308,6 +318,7 @@ export function Header({ user }: { user: SessionUser }) {
       >
         <Icon className="h-4 w-4 mr-2 shrink-0" />
         <MarqueeLabel>{link.label}</MarqueeLabel>
+        {link.badgeKind && <PsbMenuBadge kind={link.badgeKind} className="ml-2" />}
       </Link>
     )
   }
@@ -359,13 +370,14 @@ export function Header({ user }: { user: SessionUser }) {
                 prefetch={false}
                 onClick={() => setOpenDivisionMenu(null)}
                 className={clsx(
-                  'block px-4 py-2.5 text-sm transition-colors',
+                  'flex items-center justify-between gap-2 px-4 py-2.5 text-sm transition-colors',
                   matchesLink(link)
                     ? 'bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-white'
                     : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700',
                 )}
               >
-                {link.label}
+                <span>{link.label}</span>
+                {link.badgeKind && <PsbMenuBadge kind={link.badgeKind} />}
               </Link>
             ))}
           </div>

@@ -235,12 +235,20 @@ export async function PUT(
       : {}
     const current = await prisma.ticket.findFirst({
       where: { id: ticketId, ...ownerWhere },
-      select: { status: true, odpId: true, marketingName: true },
+      select: { status: true, odpId: true, marketingName: true, assignedTechnicianId: true },
     })
     if (!current) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
     const isClosing = status === 'CLOSE'
     const wasClosed = current?.status === 'CLOSE'
+
+    // Teknisi hanya boleh menutup tiket PSB yang ditugaskan kepadanya.
+    if (isClosing && isTechnician && !hasCsListAccess) {
+      const assignedTo = current?.assignedTechnicianId ?? null
+      if (assignedTo && assignedTo !== session.user.id) {
+        return NextResponse.json({ error: 'Tiket ini bukan tugas Anda' }, { status: 403 })
+      }
+    }
     const newOdpId = typeof updateData.odpId === 'number' ? updateData.odpId : (current?.odpId ?? null)
 
     await syncOdpUsage(current?.odpId ?? null, newOdpId, isClosing, wasClosed)

@@ -8,15 +8,19 @@ import { useTheme } from 'next-themes'
 import { ChevronRight, Home, Menu, X } from 'lucide-react'
 import {
   canAccessSettingsPage,
+  canDispatchPsbTickets,
   getDivisionFromRole,
   getMenuHref,
   isReadOnlyRole,
+  isTechnicianRole,
 } from '@/lib/access'
 import {
   canAccessMobileHome,
   getMobileHomeHref,
   getMobilePrimaryLinks,
+  type MobileMenuKey,
 } from '@/lib/mobile-nav'
+import { PsbMenuBadge, type PsbBadgeKind } from '@/components/PsbMenuBadge'
 
 type Props = {
   role: string
@@ -62,6 +66,16 @@ export function MobileNavigation({ role, position, subdivision, division }: Prop
   const roleDivision = getDivisionFromRole(role)
   const homeHref = getMobileHomeHref(role, position, subdivision, division)
   const primaryLinks = getMobilePrimaryLinks(role, position, subdivision, division)
+
+  // Badge jumlah: Teknisi (Ticket PSB belum terpasang hari ini) dan
+  // CS/Admin CS (PSB menunggu didistribusikan).
+  const isTechnician = isTechnicianRole(role)
+  const canDispatchPsb = canDispatchPsbTickets(role, position, subdivision, division)
+  const badgeKindFor = (key: MobileMenuKey): PsbBadgeKind | undefined => {
+    if (key === 'psb-ticket' && isTechnician) return 'technician-today'
+    if (key === 'list' && !isTechnician && canDispatchPsb) return 'cs-unassigned'
+    return undefined
+  }
 
   // GM/Direktur (role PRIORITY) hanya mendapat kontrol personalisasi UI
   // (Ukuran teks & Tema) pada menu Pengaturan, tanpa tautan menu operasional.
@@ -179,6 +193,7 @@ export function MobileNavigation({ role, position, subdivision, division }: Prop
           {primaryLinks.map((link) => {
             const Icon = link.icon
             const active = pathname.startsWith(link.activePath)
+            const badgeKind = badgeKindFor(link.key)
             return (
               <Link
                 key={link.key}
@@ -189,7 +204,12 @@ export function MobileNavigation({ role, position, subdivision, division }: Prop
                   active ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <span className="relative">
+                  <Icon className="h-5 w-5" />
+                  {badgeKind && (
+                    <PsbMenuBadge kind={badgeKind} className="absolute -right-2.5 -top-1.5" />
+                  )}
+                </span>
                 {link.shortLabel ?? link.label}
               </Link>
             )

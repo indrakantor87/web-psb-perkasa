@@ -21,6 +21,8 @@ model User {
   createdAt   DateTime @default(now())
   
   ticketsClosed Ticket[] @relation("ClosedBy")
+  ticketsDispatched Ticket[] @relation("DispatchedBy")
+  ticketsUnassigned Ticket[] @relation("UnassignedBy")
   employee Employee?
   troubleTicketsCreated TroubleTicket[]
   contentCalendar ContentCalendar[]
@@ -54,7 +56,29 @@ model Ticket {
   closedBy      User?    @relation("ClosedBy", fields: [closedById], references: [id])
 
   createdById   Int?
-  
+
+  // Distribusi "Ticket PSB" ke teknisi
+  dispatchedAt         DateTime?
+  dispatchedById       Int?
+  dispatchedBy         User?     @relation("DispatchedBy", fields: [dispatchedById], references: [id])
+  assignedTechnicianId Int?
+  scheduledDate        DateTime? @db.Date
+
+  // Jejak pembatalan distribusi (audit)
+  unassignedAt         DateTime?
+  unassignedById       Int?
+  unassignedBy         User?     @relation("UnassignedBy", fields: [unassignedById], references: [id])
+  unassignReason       String?
+
+  // Bukti pemasangan saat tiket ditutup teknisi
+  installSn            String?
+  installNote          String?
+  installLat           Float?
+  installLng           Float?
+  installRedaman       Float?
+  installPhotos        String[]
+  installPhotoIds      Int[]
+
   odpId         Int?
   odp           Odp?     @relation(fields: [odpId], references: [id])
   portNumber    Int?
@@ -71,6 +95,8 @@ model Ticket {
   @@index([customerName])
   @@index([installedDate])
   @@index([createdById])
+  @@index([assignedTechnicianId])
+  @@index([scheduledDate])
 }
 
 model Odp {

@@ -1,0 +1,130 @@
+import { prisma } from '@/lib/prisma'
+import { getSession } from '@/lib/auth'
+import { NextResponse } from 'next/server'
+import { cache } from '@/lib/cache'
+import { isAdminRole, isTechnicianRole, normalizeRole } from '@/lib/access'
+import { ensureDbOptimizations } from '@/lib/db-init'
+import { adjustOdpTerpakai } from '@/lib/odp-usage'
+import { sendPushToUsers } from '@/lib/push'
+import { resolveMarketingUserIds } from '@/lib/marketing-users'
+import { saveTicketPhotosFromDataUrls } from '@/lib/psb-ticket-photo-store'
+
+export const dynamic = 'force-dynamic'
+
+const MAX_PHOTOS = 6
+const MAX_PHOTO_CHARS = 4 * 1024 * 1024
+
+function toNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getSession()
+  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const role = normalizeRole(session.user.role)
+  const isTech = isTechnicianRole(role)
+  const isAdmin = isAdminRole(role)
+  if (!isTech && !isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  await ensureDbOptimizations().catch(() => {})
+
+  const { id } = await params
+  const ticketId = parseInt(id)
+  if (!Number.isFinite(ticketId)) {
+    return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
+  }
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+
+  const photosRaw = Array.isArray(body.installPhotos) ? body.installPhotos : []
+  const photos = photosRaw
+    .map((p) => String(p ?? '').trim())
+    .filter((p) => p.startsWith('data:image/') && p.length <= MAX_PHOTO_CHARS)
+    .slice(0, MAX_PHOTOS)
+  const installNote = String(body.installNote ?? '').trim()
+  const installSn = String(body.installSn ?? '').trim() || null
+
+  if (photos.length === 0) {
+    return NextResponse.json({ error: 'Minimal 1 foto bukti pemasangan' }, { status: 400 })
+  }
+  if (!installNote) {
+    return NextResponse.json({ error: 'Catatan pemasangan wajib diisi' }, { status: 400 })
+  }
+
+  const ticket = await prisma.ticket.findUnique({
+    where: { id: ticketId },
+    select: {
+      id: true,
+      status: true,
+      odpId: true,
+      portNumber: true,
+      assignedTechnicianId: true,
+      customerName: true,
+      marketingName: true,
+    },
+  })
+  if (!ticket) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (ticket.status === 'CLOSE') {
+    return NextResponse.json({ error: 'Tiket sudah terpasang' }, { status: 400 })
+  }
+  if (isTech && !isAdmin && ticket.assignedTechnicianId && ticket.assignedTechnicianId !== session.user.id) {
+    return NextResponse.json({ error: 'Tiket ini bukan tugas Anda' }, { status: 403 })
+  }
+
+  // ODP/port opsional dapat diisi atau diubah saat close.
+  const odpId = body.odpId != null ? toNumberOrNull(body.odpId) : ticket.odpId
+  const portNumber =
+    body.portNumber != null ? toNumberOrNull(body.portNumber) : ticket.portNumber
+
+  // §13.5: simpan foto ke file store (bukan base64 di kolom), agar baris tidak membengkak.
+  const installPhotoIds = await saveTicketPhotosFromDataUrls(ticketId, photos)
+  if (installPhotoIds.length === 0) {
+    return NextResponse.json({ error: 'Gagal menyimpan foto bukti pemasangan' }, { status: 500 })
+  }
+
+  await prisma.ticket.update({
+    where: { id: ticketId },
+    data: {
+      status: 'CLOSE',
+      statusOrder: 3,
+      installedDate: new Date(),
+      closedById: session.user.id,
+      installSn,
+      installNote,
+      installLat: toNumberOrNull(body.installLat),
+      installLng: toNumberOrNull(body.installLng),
+      installRedaman: toNumberOrNull(body.installRedaman),
+      installPhotos: [],
+      installPhotoIds,
+      ...(odpId != null ? { odpId } : {}),
+      ...(portNumber != null ? { portNumber } : {}),
+    },
+  })
+
+  // Tiket belum terpasang sebelumnya, jadi tambah pemakaian port ODP satu kali.
+  if (odpId != null) {
+    await adjustOdpTerpakai(odpId, 1)
+  }
+
+  cache.invalidateByPrefix('tickets-list:')
+  cache.invalidateByPrefix('tickets:')
+
+  try {
+    const ownerIds = await resolveMarketingUserIds([ticket.marketingName])
+    await sendPushToUsers(
+      ownerIds,
+      {
+        title: 'PSB Terpasang',
+        body: `${ticket.customerName} telah selesai dipasang`,
+        data: { type: 'psb-closed', ticketId, module: 'psb', target: '/list' },
+      },
+      ['MARKETING']
+    )
+  } catch {}
+
+  return NextResponse.json({ id: ticketId, status: 'CLOSE' })
+}

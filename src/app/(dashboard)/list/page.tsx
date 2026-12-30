@@ -15,7 +15,11 @@ export default async function ListPage({
 }) {
   const session = await getSession()
   if (!session) redirect('/login')
-  if (!canAccessMenu(session.user.role, 'list')) redirect('/')
+  if (!canAccessMenu(session.user.role, 'list')) {
+    // Role tanpa Data PSB dialihkan ke beranda sesuai haknya: teknisi (tanpa
+    // dashboard) ke /beranda, role lain (punya dashboard) ke "/".
+    redirect(canAccessMenu(session.user.role, 'dashboard') ? '/' : '/beranda')
+  }
   await ensureDbOptimizations()
 
   const isManager = isMarketingServiceManager(session.user.role, session.user.position, session.user.division)
@@ -32,6 +36,7 @@ export default async function ListPage({
   const statusParam = resolvedSearchParams.status
   const marketingParam = resolvedSearchParams.marketing
   const searchParam = resolvedSearchParams.search
+  const psbParam = resolvedSearchParams.psb
   const limitParam = resolvedSearchParams.limit
   const divisionParam = resolvedSearchParams.division
 
@@ -41,6 +46,8 @@ export default async function ListPage({
   const currentStatus = typeof statusParam === 'string' ? statusParam.toUpperCase() : 'ALL'
   const currentMarketing = typeof marketingParam === 'string' ? marketingParam : ''
   const currentSearch = typeof searchParam === 'string' ? searchParam : ''
+  // Filter khusus Ticket PSB: '1' = sudah didistribusikan, '0' = belum, selain itu semua.
+  const currentPsb = psbParam === '1' || psbParam === '0' ? psbParam : 'ALL'
   const currentDivision =
     typeof divisionParam === 'string' &&
     ['ALL', 'PENJUALAN', 'CS_ADMIN', 'NOC_TROUBLESHOOTS', 'CREATOR_DIGITAL'].includes(divisionParam.toUpperCase())
@@ -73,6 +80,7 @@ export default async function ListPage({
       status: currentStatus,
       marketing: currentMarketing,
       search: currentSearch,
+      psb: currentPsb,
       page: currentPageNumber,
       pageSize,
     })
@@ -91,6 +99,9 @@ export default async function ListPage({
     requestDate: t.requestDate.toISOString(),
     installedDate: t.installedDate ? t.installedDate.toISOString() : null,
     birthDate: t.birthDate ? t.birthDate.toISOString() : null,
+    scheduledDate: t.scheduledDate ? t.scheduledDate.toISOString() : null,
+    dispatchedAt: t.dispatchedAt ? t.dispatchedAt.toISOString() : null,
+    unassignedAt: t.unassignedAt ? t.unassignedAt.toISOString() : null,
     hasPhoto: t.hasPhoto, // Use optimized field directly
     fotoRumah: null // Ensure we don't pass base64 string even if it was somehow fetched
   }))
@@ -112,6 +123,7 @@ export default async function ListPage({
             initialStatus={currentStatus}
             initialMarketing={currentMarketing}
             initialSearch={currentSearch}
+            initialPsb={currentPsb}
             initialDivision={currentDivision}
             pagination={{
               currentPage: currentPageNumber,

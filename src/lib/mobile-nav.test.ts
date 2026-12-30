@@ -83,9 +83,11 @@ test('Beranda menampilkan semua modul mobile yang diizinkan untuk setiap role', 
 })
 
 test('Admin mempertahankan empat pintasan utama di bar bawah', () => {
+  // Sejak menu Ticket PSB masuk urutan pintasan utama, slot keempat diisi
+  // PSB menggantikan Jalur; Jalur tetap dapat diakses lewat daftar modul.
   assert.deepEqual(
     getMobilePrimaryLinks('ADMIN').map((item) => item.key),
-    ['list', 'trouble-ticket', 'odp', 'jalur'],
+    ['list', 'trouble-ticket', 'psb-ticket', 'odp'],
   )
 })
 

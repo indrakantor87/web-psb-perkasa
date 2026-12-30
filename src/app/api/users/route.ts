@@ -8,7 +8,7 @@ import { cache } from '@/lib/cache'
 import { ensureUserDivisionColumn, ensureUserRoleValues, ensureUserPositionAndSubdivisionColumns } from '@/lib/db-init'
 import { ensureMenuAccess, ensureMenuMutation } from '@/lib/access-server'
 import { logSecurityEvent } from '@/lib/security-log'
-import { canManageTargetUser, isMarketingServiceManager, isSalesSupervisor } from '@/lib/access'
+import { canManageTargetUser, canDispatchPsbTickets, isMarketingServiceManager, isSalesSupervisor, isTechnicianRole } from '@/lib/access'
 import { getDefaultUserDivision, normalizeUserDivision } from '@/lib/user-division'
 import { getMarketingActivityDirectory } from '@/lib/marketing-activity-directory'
 
@@ -141,6 +141,7 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const session = await getSession()
   const roleParam = String(new URL(request.url).searchParams.get('role') ?? '').trim().toUpperCase()
+  const requestedRoles = roleParam.split(',').map((r) => r.trim()).filter(Boolean)
   const isManagerMarketingLookup =
     Boolean(session) &&
     roleParam === 'MARKETING' &&
@@ -152,7 +153,20 @@ export async function GET(request: Request) {
         session!.user.division
       ))
 
-  if (!isManagerMarketingLookup) {
+  // CS/Admin CS/NOC serta Manager/SPV memerlukan daftar teknisi (dropdown Ticket
+  // PSB) tanpa memiliki menu Settings.
+  const isTechnicianLookup =
+    Boolean(session) &&
+    requestedRoles.length > 0 &&
+    requestedRoles.every((r) => isTechnicianRole(r)) &&
+    canDispatchPsbTickets(
+      session!.user.role,
+      session!.user.position,
+      session!.user.subdivision,
+      session!.user.division
+    )
+
+  if (!isManagerMarketingLookup && !isTechnicianLookup) {
     const accessError = ensureMenuAccess(session, 'settings')
     if (accessError) return accessError
   }
@@ -165,7 +179,12 @@ export async function GET(request: Request) {
       return NextResponse.json(directory.marketingUsers)
     }
 
-    const where = roleParam ? { role: roleParam } : undefined
+    const where =
+      requestedRoles.length === 0
+        ? undefined
+        : requestedRoles.length === 1
+          ? { role: requestedRoles[0] }
+          : { role: { in: requestedRoles } }
     const users = await prisma.user.findMany({
       where,
       orderBy: roleParam ? { name: 'asc' } : { createdAt: 'desc' },
