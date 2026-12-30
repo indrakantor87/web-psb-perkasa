@@ -107,6 +107,8 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
   const [installSn, setInstallSn] = useState('')
   const [installNote, setInstallNote] = useState('')
   const [pembayaran, setPembayaran] = useState('')
+  const [teknisiNames, setTeknisiNames] = useState<string[]>(['', '', ''])
+  const [technicianNameOptions, setTechnicianNameOptions] = useState<string[]>([])
   const [photos, setPhotos] = useState<string[]>([])
   const [redamanInput, setRedamanInput] = useState('')
   const [pops, setPops] = useState<PopRow[]>([])
@@ -157,6 +159,23 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
         const odpData = (await odpRes.json().catch(() => [])) as OdpRow[]
         if (popRes.ok && Array.isArray(popData)) setPops(popData)
         if (odpRes.ok && Array.isArray(odpData)) setOdps(odpData)
+      } catch (e: unknown) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+      }
+    })()
+    return () => controller.abort()
+  }, [])
+
+  // Saran nama teknisi (datalist) agar penulisan nama konsisten untuk rekap kinerja.
+  useEffect(() => {
+    const controller = new AbortController()
+    ;(async () => {
+      try {
+        const res = await fetch('/api/psb-tickets/technician-names', {
+          signal: controller.signal,
+        })
+        const data = (await res.json().catch(() => ({}))) as { names?: string[] }
+        if (res.ok && Array.isArray(data.names)) setTechnicianNameOptions(data.names)
       } catch (e: unknown) {
         if (e instanceof DOMException && e.name === 'AbortError') return
       }
@@ -262,9 +281,19 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
 
   const redamanValue = parseRedamanDbm(redamanInput)
   const hasRedaman = redamanValue !== null
+  // Nama teknisi: minimal 1 wajib terisi (maks 3).
+  const filledTeknisiNames = teknisiNames.map((n) => n.trim()).filter((n) => n.length > 0)
+  const hasTeknisi = filledTeknisiNames.length > 0
+
+  const setTeknisiAt = (idx: number, value: string) =>
+    setTeknisiNames((prev) => prev.map((v, i) => (i === idx ? value : v)))
 
   const handleSubmit = async () => {
     if (saving || isClosed) return
+    if (!hasTeknisi) {
+      setError('Nama teknisi wajib diisi minimal 1')
+      return
+    }
     if (!installNote.trim()) {
       setError('Catatan pemasangan wajib diisi')
       return
@@ -291,6 +320,7 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           installSn: installSn.trim() || null,
           installNote: installNote.trim(),
           pembayaran: pembayaran.trim() || null,
+          teknisiNames: filledTeknisiNames,
           installPhotos: photos,
           installRedaman: redamanValue,
           odpId: Number(odpId),
@@ -417,6 +447,38 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           />
           <div className="text-[11px] text-gray-400">
             Wajib. Rentang {REDAMAN_MIN_DBM} s/d {REDAMAN_MAX_DBM} dBm.
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-sm font-semibold">Teknisi Pengerjaan</div>
+          {[0, 1, 2].map((idx) => (
+            <div key={idx} className="space-y-1">
+              <div className="text-xs text-gray-400">
+                Teknisi {idx + 1} {idx === 0 ? '(wajib)' : '(opsional)'}
+              </div>
+              <input
+                type="text"
+                list="teknisi-name-options"
+                value={teknisiNames[idx]}
+                onChange={(e) => setTeknisiAt(idx, e.target.value)}
+                disabled={saving || isClosed}
+                placeholder={
+                  idx === 0 ? 'Nama teknisi yang mengerjakan' : 'Nama teknisi tambahan (opsional)'
+                }
+                className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none"
+              />
+            </div>
+          ))}
+          <datalist id="teknisi-name-options">
+            {technicianNameOptions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <div className="text-[11px] text-gray-400">
+            Wajib diisi minimal 1 nama teknisi (maks 3). Satu PSB dapat dikerjakan sampai 3 teknisi.
+            Pilih dari saran atau ketik nama baru (mis. teknisi training/PKL). Close by tetap
+            tercatat dari akun yang menutup.
           </div>
         </div>
 
@@ -570,7 +632,7 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
             type="button"
             onClick={handleSubmit}
             disabled={
-              saving || isClosed || !hasRedaman || photos.length === 0 || !popId || !odpId
+              saving || isClosed || !hasTeknisi || !hasRedaman || photos.length === 0 || !popId || !odpId
             }
             className={clsx(
               'rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50',

@@ -49,6 +49,24 @@ export async function POST(
   const installSn = String(body.installSn ?? '').trim() || null
   // Isian pembayaran (teks bebas, opsional) diisi teknisi saat menutup tiket.
   const pembayaran = String(body.pembayaran ?? '').trim() || null
+  // Nama teknisi yang mengerjakan PSB (wajib minimal 1, maksimal 3).
+  // Dinormalisasi: rapikan spasi ganda + buang duplikat (tanpa peduli besar-kecil
+  // huruf) agar rekap kinerja per nama tidak terpecah.
+  const seenTeknisi = new Set<string>()
+  const teknisiNames: string[] = []
+  for (const raw of Array.isArray(body.teknisiNames) ? body.teknisiNames : []) {
+    const name = String(raw ?? '').replace(/\s+/g, ' ').trim()
+    if (!name) continue
+    const key = name.toLowerCase()
+    if (seenTeknisi.has(key)) continue
+    seenTeknisi.add(key)
+    teknisiNames.push(name)
+    if (teknisiNames.length === 3) break
+  }
+
+  if (teknisiNames.length === 0) {
+    return NextResponse.json({ error: 'Nama teknisi wajib diisi minimal 1' }, { status: 400 })
+  }
 
   if (photos.length === 0) {
     return NextResponse.json({ error: 'Minimal 1 foto bukti pemasangan' }, { status: 400 })
@@ -70,9 +88,6 @@ export async function POST(
   if (!ticket) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (ticket.status === 'CLOSE') {
     return NextResponse.json({ error: 'Tiket sudah terpasang' }, { status: 400 })
-  }
-  if (isTech && !isAdmin && ticket.assignedTechnicianId && ticket.assignedTechnicianId !== session.user.id) {
-    return NextResponse.json({ error: 'Tiket ini bukan tugas Anda' }, { status: 403 })
   }
 
   // ODP WAJIB dipilih teknisi saat menutup tiket (yang dihitung: jumlah pelanggan per ODP).
@@ -108,6 +123,9 @@ export async function POST(
       installRedaman: toNumberOrNull(body.installRedaman),
       installPhotos: [],
       installPhotoIds,
+      // Pilihan teknisi saat close menggantikan nilai hasil dispatch sebelumnya.
+      // Disimpan sebagai daftar nama teknisi yang mengerjakan (maks 3).
+      teknisi: teknisiNames.join(', '),
       // Sama seperti CS: pilihan teknisi menggantikan nilai sebelumnya.
       pembayaran,
       odpId,

@@ -436,6 +436,7 @@ export function PsbTicketView() {
                         <div className="mt-1 space-y-1 text-xs text-gray-200">
                           <div>SN: {r.installSn || '-'}</div>
                           <div>Redaman: {r.installRedaman != null ? `${r.installRedaman} dBm` : '-'}</div>
+                          <div>Teknisi: {r.teknisi || '-'}</div>
                           <div>Terpasang: {formatDateOnly(r.installedDate)}</div>
                           <div className="whitespace-pre-wrap break-words">
                             Catatan: {(r.installNote || '').trim() || '-'}

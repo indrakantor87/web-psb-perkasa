@@ -57,11 +57,6 @@ export async function GET(
 
   if (!ticket) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  // Teknisi hanya boleh mengakses tiket yang ditugaskan kepadanya.
-  if (isTech && !isAdmin && ticket.assignedTechnicianId && ticket.assignedTechnicianId !== session.user.id) {
-    return NextResponse.json({ error: 'Tiket ini bukan tugas Anda' }, { status: 403 })
-  }
-
   return NextResponse.json(
     { ...ticket, marketingName: toDisplayMarketingName(ticket.marketingName) },
     { headers: { 'Cache-Control': 'no-store' } }

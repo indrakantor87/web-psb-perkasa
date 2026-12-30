@@ -41,14 +41,12 @@ export async function GET(request: Request) {
   const scope = (searchParams.get('scope') || 'today').toLowerCase()
   const statusParam = (searchParams.get('status') || 'open').toLowerCase()
 
+  // Semua teknisi melihat seluruh tiket PSB yang sudah dijadwalkan (fleksibel:
+  // siapa pun boleh mengerjakan). Filter technicianId hanya opsional (admin).
   const and: Prisma.TicketWhereInput[] = [{ assignedTechnicianId: { not: null } }]
 
-  if (isTech) {
-    and.push({ assignedTechnicianId: session.user.id })
-  } else {
-    const techId = parseInt(String(searchParams.get('technicianId') ?? ''), 10)
-    if (Number.isFinite(techId)) and.push({ assignedTechnicianId: techId })
-  }
+  const techId = parseInt(String(searchParams.get('technicianId') ?? ''), 10)
+  if (Number.isFinite(techId)) and.push({ assignedTechnicianId: techId })
 
   const dateFromKey = parseDayKey(searchParams.get('dateFrom'))
   const dateToKey = parseDayKey(searchParams.get('dateTo'))

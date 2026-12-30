@@ -38,16 +38,18 @@ export async function GET() {
   const summary = { pendingToday: 0, pendingAll: 0, unassigned: 0 }
 
   if (isTech) {
+    // Semua teknisi berbagi antrean yang sama, jadi badge menghitung seluruh
+    // tiket PSB yang sudah dijadwalkan (bukan hanya milik satu teknisi).
     const [pendingToday, pendingAll] = await Promise.all([
       prisma.ticket.count({
         where: {
-          assignedTechnicianId: session.user.id,
+          assignedTechnicianId: { not: null },
           status: { not: 'CLOSE' },
           scheduledDate: todayJakarta(),
         },
       }),
       prisma.ticket.count({
-        where: { assignedTechnicianId: session.user.id, status: { not: 'CLOSE' } },
+        where: { assignedTechnicianId: { not: null }, status: { not: 'CLOSE' } },
       }),
     ])
     summary.pendingToday = pendingToday
