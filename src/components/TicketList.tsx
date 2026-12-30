@@ -1298,7 +1298,23 @@ export function TicketList({ tickets, userRole, userName, isSalesSupervisor = fa
                   </div>
                   <div>
                     <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Pengawalan</span>
-                    <span className="capitalize">{ticket.pengawalan ? ticket.pengawalan : <PengawalanMissingBadge />}</span>
+                    {canEditPengawalan(ticket) ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={(ticket.pengawalan || '').toLowerCase()}
+                          onChange={(e) => handleUpdatePengawalan(ticket.id, e.target.value)}
+                          className="rounded border-gray-300 bg-white py-1 text-xs text-black focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                        >
+                          <option value="">-</option>
+                          <option value="tidak">Tidak</option>
+                          <option value="onsite">Onsite</option>
+                          <option value="onchat">Onchat</option>
+                        </select>
+                        {!(ticket.pengawalan || '').trim() && <PengawalanMissingBadge />}
+                      </div>
+                    ) : (
+                      <span className="capitalize">{ticket.pengawalan ? ticket.pengawalan : <PengawalanMissingBadge />}</span>
+                    )}
                   </div>
                   {ticket.assignedTechnicianId && (
                     <div className="col-span-2">
