@@ -117,6 +117,7 @@ export default async function ListPage({
           <TicketList 
             tickets={formattedTickets} 
             userRole={session.user.role}
+            userName={session.user.name}
             isSalesSupervisor={isSupervisor}
             readOnly={!canMutateMenu(session.user.role, 'list') && !isManager && !isSupervisor}
             initialPeriod={{ month: currentMonth, year: currentYear }}

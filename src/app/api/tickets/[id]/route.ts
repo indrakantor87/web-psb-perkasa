@@ -70,7 +70,9 @@ export async function PUT(
     )
   const isMarketing = normalizeRole(role) === 'MARKETING' && !hasCsListAccess
   const ownerName = isMarketing ? normalizeMarketingName(session.user.name) : null
-  const canMutateTicket = canMutateMenu(role, 'list') || canMutateMenu(role, 'dismantle') || hasCsListAccess
+  // Marketing diizinkan mengubah, tetapi hanya kolom Pengawalan pada tiket miliknya (lihat penjagaan di bawah).
+  const canMutateTicket =
+    canMutateMenu(role, 'list') || canMutateMenu(role, 'dismantle') || hasCsListAccess || isMarketing
   if (!canMutateTicket) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
@@ -216,11 +218,11 @@ export async function PUT(
       delete updateData.package
     }
 
-    if (role === 'MARKETING' && !hasCsListAccess) {
-      // Marketing cannot change technical info
-      delete updateData.teknisi
-      delete updateData.installedDate
-      // Marketing cannot close tickets (handled below)
+    if (isMarketing) {
+      // Marketing hanya boleh mengisi kolom Pengawalan pada tiket miliknya;
+      // field lain dan perubahan status diabaikan.
+      updateData = pengawalan !== undefined ? { pengawalan } : {}
+      status = undefined
     }
 
     status = normalizeStatus(status)
@@ -251,7 +253,11 @@ export async function PUT(
     }
     const newOdpId = typeof updateData.odpId === 'number' ? updateData.odpId : (current?.odpId ?? null)
 
-    await syncOdpUsage(current?.odpId ?? null, newOdpId, isClosing, wasClosed)
+    // Perubahan port ODP hanya terjadi saat status ikut berubah; edit field
+    // (mis. Pengawalan) tidak boleh menggeser hitungan port ODP.
+    if (typeof status !== 'undefined') {
+      await syncOdpUsage(current?.odpId ?? null, newOdpId, isClosing, wasClosed)
+    }
 
     let ticket
     if (status === 'CLOSE') {

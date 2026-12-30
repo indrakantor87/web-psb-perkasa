@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { clsx } from 'clsx'
 import { ChevronDown, ChevronUp, Clipboard, Upload, FileText } from 'lucide-react'
-import { toDisplayMarketingName } from '@/lib/marketing-users'
+import { marketingNameKey, toDisplayMarketingName } from '@/lib/marketing-users'
 import { canDeleteListTickets, canManageListTickets, canDispatchPsbTickets, isAdminRole, hasAnyRole } from '@/lib/access'
 import { Card } from '@/components/ui/Card'
 import { SectionHeading } from '@/components/ui/SectionHeading'
@@ -52,6 +52,15 @@ interface OdpOption {
 
 function getVisibleMarketingName(value: string | null | undefined) {
   return toDisplayMarketingName(value) || '-'
+}
+
+/** Penanda kecil untuk tiket PSB yang kolom Pengawalannya masih kosong. */
+function PengawalanMissingBadge() {
+  return (
+    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold normal-case text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+      Belum diisi
+    </span>
+  )
 }
 
 /** Tanggal hari ini menurut zona Asia/Jakarta dalam format input date (YYYY-MM-DD). */
@@ -128,6 +137,7 @@ function TicketDetailSection({
 interface TicketListProps {
   tickets: Ticket[]
   userRole: string
+  userName?: string
   isSalesSupervisor?: boolean
   readOnly?: boolean
   initialPeriod: { month: number; year: number }
@@ -150,7 +160,7 @@ interface TicketListProps {
   defaultTemplateContent?: string
 }
 
-export function TicketList({ tickets, userRole, isSalesSupervisor = false, readOnly = false, initialPeriod, initialStatus, initialMarketing, initialSearch, initialPsb, initialDivision, pagination, counts, defaultTemplateContent = '' }: TicketListProps) {
+export function TicketList({ tickets, userRole, userName, isSalesSupervisor = false, readOnly = false, initialPeriod, initialStatus, initialMarketing, initialSearch, initialPsb, initialDivision, pagination, counts, defaultTemplateContent = '' }: TicketListProps) {
   const router = useRouter()
   const isMarketing = userRole === 'MARKETING'
   const isAdmin = isAdminRole(userRole)
@@ -521,6 +531,10 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
   const role = (userRole || '').toUpperCase()
   const canManageRows = !readOnly && (canManageListTickets(role) || isSalesSupervisor)
   const canClose = canManageRows
+  // Marketing diberi akses mengisi kolom Pengawalan, terbatas pada tiket miliknya.
+  const marketingOwnerKey = isMarketing && userName ? marketingNameKey(userName) : ''
+  const canEditPengawalan = (ticket: Ticket) =>
+    canClose || (!!marketingOwnerKey && marketingOwnerKey === marketingNameKey(ticket.marketingName))
   const canEditKmz = canManageRows
   const canDelete = !readOnly && (canDeleteListTickets(role) || isSalesSupervisor)
   const canEditStatus = canManageRows
@@ -1187,7 +1201,9 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
 
       {readOnly && (
         <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
-          Role Anda hanya dapat melihat data PSB tanpa edit, close, import, atau hapus.
+          {isMarketing
+            ? 'Role Anda hanya dapat melihat data PSB, tetapi tetap dapat mengisi kolom Pengawalan pada tiket milik Anda.'
+            : 'Role Anda hanya dapat melihat data PSB tanpa edit, close, import, atau hapus.'}
         </div>
       )}
 
@@ -1282,7 +1298,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                   </div>
                   <div>
                     <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">Pengawalan</span>
-                    <span className="capitalize">{ticket.pengawalan || '-'}</span>
+                    <span className="capitalize">{ticket.pengawalan ? ticket.pengawalan : <PengawalanMissingBadge />}</span>
                   </div>
                   {ticket.assignedTechnicianId && (
                     <div className="col-span-2">
@@ -1480,7 +1496,7 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                   <td className="hidden md:table-cell whitespace-nowrap px-3 py-3 text-xs text-gray-500 dark:text-gray-400">{ticket.package}</td>
                   <td className="hidden md:table-cell whitespace-nowrap px-3 py-3 text-xs text-gray-500 dark:text-gray-400">{getVisibleMarketingName(ticket.marketingName)}</td>
                   <td className="hidden md:table-cell whitespace-nowrap px-3 py-3 text-xs text-gray-700 dark:text-gray-300 capitalize">
-                    {ticket.pengawalan ? ticket.pengawalan : '-'}
+                    {ticket.pengawalan ? ticket.pengawalan : <PengawalanMissingBadge />}
                   </td>
                   <td className="hidden md:table-cell max-w-xs px-3 py-3 text-left text-xs text-gray-700 dark:text-gray-300" title={ticket.description || ''}>
                     <div className="line-clamp-3 whitespace-normal">
@@ -1555,18 +1571,23 @@ export function TicketList({ tickets, userRole, isSalesSupervisor = false, readO
                             rows={[
                               {
                                 label: 'Pengawalan',
-                                value: canClose ? (
-                                  <select
-                                    value={(ticket.pengawalan || '').toLowerCase()}
-                                    onChange={(e) => handleUpdatePengawalan(ticket.id, e.target.value)}
-                                    className="w-full max-w-xs rounded border-gray-300 bg-white py-1.5 text-xs text-black focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                                  >
-                                    <option value="">-</option>
-                                    <option value="tidak">Tidak</option>
-                                    <option value="onsite">Onsite</option>
-                                    <option value="onchat">Onchat</option>
-                                  </select>
-                                ) : <span className="capitalize">{ticket.pengawalan || '-'}</span>,
+                                value: canEditPengawalan(ticket) ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <select
+                                      value={(ticket.pengawalan || '').toLowerCase()}
+                                      onChange={(e) => handleUpdatePengawalan(ticket.id, e.target.value)}
+                                      className="w-full max-w-xs rounded border-gray-300 bg-white py-1.5 text-xs text-black focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                                    >
+                                      <option value="">-</option>
+                                      <option value="tidak">Tidak</option>
+                                      <option value="onsite">Onsite</option>
+                                      <option value="onchat">Onchat</option>
+                                    </select>
+                                    {!(ticket.pengawalan || '').trim() && <PengawalanMissingBadge />}
+                                  </div>
+                                ) : (ticket.pengawalan || '').trim() ? (
+                                  <span className="capitalize">{ticket.pengawalan}</span>
+                                ) : <PengawalanMissingBadge />,
                               },
                               {
                                 label: 'KMZ',
