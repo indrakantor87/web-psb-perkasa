@@ -90,9 +90,9 @@ function normalizeWaNumber(input: string | null | undefined) {
 }
 
 export function PsbTicketView() {
-  const [scope, setScope] = useState<'today' | 'all'>('today')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [date, setDate] = useState(() => todayJakartaKey())
+  const [month, setMonth] = useState(() => todayJakartaKey().slice(0, 7))
+  const [pageSize, setPageSize] = useState(25)
   const [status, setStatus] = useState<'open' | 'close'>('open')
   const [rows, setRows] = useState<PsbTicketRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -107,12 +107,12 @@ export function PsbTicketView() {
       try {
         const params = new URLSearchParams()
         params.set('status', status)
-        if (dateFrom || dateTo) {
-          params.set('scope', 'all')
-          if (dateFrom) params.set('dateFrom', dateFrom)
-          if (dateTo) params.set('dateTo', dateTo)
-        } else {
-          params.set('scope', scope)
+        if (status === 'close') {
+          // Riwayat PSB selesai: disaring per bulan agar ringan & ter-reset tiap bulan.
+          params.set('month', month)
+          params.set('limit', String(pageSize))
+        } else if (date) {
+          params.set('date', date)
         }
         const res = await fetch(`/api/psb-tickets?${params.toString()}`, {
           signal,
@@ -131,7 +131,7 @@ export function PsbTicketView() {
         setLoading(false)
       }
     },
-    [scope, status, dateFrom, dateTo]
+    [status, date, month, pageSize]
   )
 
   useEffect(() => {
@@ -146,7 +146,6 @@ export function PsbTicketView() {
       active ? 'bg-gray-100 text-gray-900' : 'bg-transparent text-gray-200 hover:bg-gray-800'
     )
 
-  const hasRange = Boolean(dateFrom || dateTo)
   const todayKey = todayJakartaKey()
   // Terlambat = jadwal sudah lewat dari hari ini dan tiket belum selesai.
   const isLateRow = (row: PsbTicketRow) =>
@@ -159,64 +158,6 @@ export function PsbTicketView() {
     <div className="space-y-3">
       <Card className="border-gray-800 bg-gray-950 p-3 text-gray-100">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-md border border-gray-700">
-            <button
-              type="button"
-              onClick={() => {
-                setDateFrom('')
-                setDateTo('')
-                setScope('today')
-              }}
-              className={tabClass(!hasRange && scope === 'today')}
-            >
-              Hari Ini
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDateFrom('')
-                setDateTo('')
-                setScope('all')
-              }}
-              className={tabClass(!hasRange && scope === 'all')}
-            >
-              Semua
-            </button>
-          </div>
-
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-400">
-            Dari
-            <input
-              type="date"
-              value={dateFrom}
-              max={dateTo || undefined}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm font-normal text-white focus:border-gray-500 focus:outline-none"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-400">
-            Sampai
-            <input
-              type="date"
-              value={dateTo}
-              min={dateFrom || undefined}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm font-normal text-white focus:border-gray-500 focus:outline-none"
-            />
-          </label>
-          {hasRange && (
-            <button
-              type="button"
-              onClick={() => {
-                setDateFrom('')
-                setDateTo('')
-              }}
-              className="rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-xs font-semibold text-gray-300 hover:bg-gray-800"
-            >
-              Reset Tanggal
-            </button>
-          )}
-
           <div className="inline-flex overflow-hidden rounded-md border border-gray-700">
             <button
               type="button"
@@ -233,6 +174,42 @@ export function PsbTicketView() {
               Selesai
             </button>
           </div>
+
+          {status === 'open' ? (
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-400">
+              Tanggal
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm font-normal text-white focus:border-gray-500 focus:outline-none"
+              />
+            </label>
+          ) : (
+            <>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-400">
+                Bulan
+                <input
+                  type="month"
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value)}
+                  className="rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm font-normal text-white focus:border-gray-500 focus:outline-none"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-400">
+                Tampil
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(parseInt(e.target.value, 10))}
+                  className="rounded-md border border-gray-700 bg-gray-900 px-2 py-1.5 text-sm font-normal text-white focus:border-gray-500 focus:outline-none"
+                >
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </label>
+            </>
+          )}
 
           <button
             type="button"

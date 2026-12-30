@@ -6,6 +6,7 @@ import { isAdminRole, isTechnicianRole, normalizeRole } from '@/lib/access'
 import { ensureDbOptimizations } from '@/lib/db-init'
 import { ensureHrSchemaOnce } from '@/lib/hr-schema'
 import { getMarketingWhatsappMap, marketingNameKey, toDisplayMarketingName } from '@/lib/marketing-users'
+import { jakartaMonthRange } from '@/lib/jakarta-time'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,20 +51,36 @@ export async function GET(request: Request) {
 
   const dateFromKey = parseDayKey(searchParams.get('dateFrom'))
   const dateToKey = parseDayKey(searchParams.get('dateTo'))
-  const dateKey =
-    scope === 'all'
-      ? null
-      : parseDayKey(searchParams.get('date')) ?? parseDayKey(todayJakartaKey())
-  if (dateFromKey || dateToKey) {
-    // Filter rentang tanggal (inklusif) menggantikan filter satu tanggal.
-    and.push({
-      scheduledDate: {
-        ...(dateFromKey ? { gte: dateFromKey } : {}),
-        ...(dateToKey ? { lte: dateToKey } : {}),
-      },
-    })
-  } else if (dateKey) {
-    and.push({ scheduledDate: dateKey })
+  // Filter bulan (YYYY-MM) untuk riwayat PSB selesai: memakai tanggal pemasangan
+  // (installedDate) agar hitungan ter-reset otomatis tiap bulan baru, dan historis
+  // dapat ditelusuri dengan mengganti bulan.
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(String(searchParams.get('month') ?? '').trim())
+  if (monthMatch) {
+    const { start, end } = jakartaMonthRange(
+      parseInt(monthMatch[1], 10),
+      parseInt(monthMatch[2], 10)
+    )
+    and.push(
+      statusParam === 'close'
+        ? { installedDate: { gte: start, lt: end } }
+        : { scheduledDate: { gte: start, lt: end } }
+    )
+  } else {
+    const dateKey =
+      scope === 'all'
+        ? null
+        : parseDayKey(searchParams.get('date')) ?? parseDayKey(todayJakartaKey())
+    if (dateFromKey || dateToKey) {
+      // Filter rentang tanggal (inklusif) menggantikan filter satu tanggal.
+      and.push({
+        scheduledDate: {
+          ...(dateFromKey ? { gte: dateFromKey } : {}),
+          ...(dateToKey ? { lte: dateToKey } : {}),
+        },
+      })
+    } else if (dateKey) {
+      and.push({ scheduledDate: dateKey })
+    }
   }
 
   if (statusParam === 'open') {
@@ -72,10 +89,17 @@ export async function GET(request: Request) {
     and.push({ status: 'CLOSE' })
   }
 
+  // Batasi jumlah baris agar tampilan tetap ringan ketika data banyak.
+  const limitParam = parseInt(String(searchParams.get('limit') ?? ''), 10)
+  const take = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 200) : 200
+
   const tickets = await prisma.ticket.findMany({
     where: { AND: and },
-    orderBy: [{ scheduledDate: 'asc' }, { requestDate: 'desc' }],
-    take: 200,
+    orderBy:
+      statusParam === 'close'
+        ? [{ installedDate: 'desc' }, { requestDate: 'desc' }]
+        : [{ scheduledDate: 'asc' }, { requestDate: 'desc' }],
+    take,
     select: {
       id: true,
       customerName: true,
