@@ -7,8 +7,6 @@ import NextImage from 'next/image'
 import {
   REDAMAN_MAX_DBM,
   REDAMAN_MIN_DBM,
-  parseLatitude,
-  parseLongitude,
   parseRedamanDbm,
 } from '@/lib/trouble-ticket-close-validation'
 
@@ -111,10 +109,6 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
   const [pembayaran, setPembayaran] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
   const [redamanInput, setRedamanInput] = useState('')
-  const [lat, setLat] = useState('')
-  const [lng, setLng] = useState('')
-  const [geoStatus, setGeoStatus] = useState<'idle' | 'loading' | 'granted' | 'denied' | 'error' | 'unsupported'>('idle')
-  const [geoError, setGeoError] = useState('')
   const [pops, setPops] = useState<PopRow[]>([])
   const [odps, setOdps] = useState<OdpRow[]>([])
   const [popId, setPopId] = useState('')
@@ -266,50 +260,8 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
     [photos.length]
   )
 
-  const captureLocation = async () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoStatus('unsupported')
-      setGeoError('Perangkat ini tidak mendukung GPS. Close tiket memerlukan titik lokasi.')
-      return
-    }
-
-    let native = false
-    try {
-      const { Capacitor } = await import('@capacitor/core')
-      native = Capacitor.isNativePlatform()
-    } catch {
-      native = false
-    }
-
-    const deniedMessage = native
-      ? 'Akses lokasi diblokir. Buka Pengaturan Android → Aplikasi → PSB PERKASA → Izin → Lokasi → Izinkan, lalu coba lagi.'
-      : 'Akses lokasi diblokir. Aktifkan izin lokasi untuk situs ini di browser, lalu coba lagi.'
-    const failedMessage = native
-      ? 'Gagal mengambil lokasi. Pastikan GPS aktif dan izin lokasi aplikasi diizinkan, lalu coba lagi.'
-      : 'Gagal mengambil lokasi. Aktifkan GPS dan izin lokasi pada browser, lalu coba lagi.'
-
-    setGeoStatus('loading')
-    setGeoError('')
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLat(String(position.coords.latitude))
-        setLng(String(position.coords.longitude))
-        setGeoStatus('granted')
-      },
-      (err) => {
-        const denied = err.code === err.PERMISSION_DENIED
-        setGeoStatus(denied ? 'denied' : 'error')
-        setGeoError(denied ? deniedMessage : failedMessage)
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    )
-  }
-
   const redamanValue = parseRedamanDbm(redamanInput)
-  const latValue = parseLatitude(lat)
-  const lngValue = parseLongitude(lng)
   const hasRedaman = redamanValue !== null
-  const hasLocation = latValue !== null && lngValue !== null
 
   const handleSubmit = async () => {
     if (saving || isClosed) return
@@ -323,10 +275,6 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
     }
     if (!hasRedaman) {
       setError(`Redaman optik wajib diisi (${REDAMAN_MIN_DBM} s/d ${REDAMAN_MAX_DBM} dBm)`)
-      return
-    }
-    if (!hasLocation) {
-      setError('Titik lokasi wajib diambil terlebih dahulu')
       return
     }
     if (!popId || !odpId) {
@@ -344,8 +292,6 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           installNote: installNote.trim(),
           pembayaran: pembayaran.trim() || null,
           installPhotos: photos,
-          installLat: latValue,
-          installLng: lngValue,
           installRedaman: redamanValue,
           odpId: Number(odpId),
         }),
@@ -455,51 +401,22 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="space-y-1">
-            <div className="text-sm font-semibold">Redaman Optik (dBm)</div>
-            <input
-              type="number"
-              step="0.1"
-              min={REDAMAN_MIN_DBM}
-              max={REDAMAN_MAX_DBM}
-              inputMode="decimal"
-              value={redamanInput}
-              onChange={(e) => setRedamanInput(e.target.value)}
-              disabled={saving || isClosed}
-              placeholder="-20.0"
-              className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none"
-            />
-            <div className="text-[11px] text-gray-400">
-              Wajib. Rentang {REDAMAN_MIN_DBM} s/d {REDAMAN_MAX_DBM} dBm.
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <div className="text-sm font-semibold">Titik Lokasi (GPS)</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={captureLocation}
-                disabled={saving || isClosed || geoStatus === 'loading'}
-                className="rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-sm font-semibold text-gray-100 hover:bg-gray-700 disabled:opacity-50"
-              >
-                {geoStatus === 'loading'
-                  ? 'Mengambil lokasi...'
-                  : hasLocation
-                    ? 'Ambil Ulang Lokasi'
-                    : 'Ambil Titik Lokasi'}
-              </button>
-              {hasLocation && (
-                <span className="text-xs font-semibold text-green-300">
-                  {latValue}, {lngValue}
-                </span>
-              )}
-            </div>
-            <div className="text-[11px] text-gray-400">
-              Wajib. Tiket tidak dapat ditutup tanpa titik lokasi.
-            </div>
-            {geoError && <div className="text-[11px] text-red-300">{geoError}</div>}
+        <div className="space-y-1">
+          <div className="text-sm font-semibold">Redaman Optik (dBm)</div>
+          <input
+            type="number"
+            step="0.1"
+            min={REDAMAN_MIN_DBM}
+            max={REDAMAN_MAX_DBM}
+            inputMode="decimal"
+            value={redamanInput}
+            onChange={(e) => setRedamanInput(e.target.value)}
+            disabled={saving || isClosed}
+            placeholder="-20.0"
+            className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none"
+          />
+          <div className="text-[11px] text-gray-400">
+            Wajib. Rentang {REDAMAN_MIN_DBM} s/d {REDAMAN_MAX_DBM} dBm.
           </div>
         </div>
 
@@ -653,7 +570,7 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
             type="button"
             onClick={handleSubmit}
             disabled={
-              saving || isClosed || !hasRedaman || !hasLocation || photos.length === 0 || !popId || !odpId
+              saving || isClosed || !hasRedaman || photos.length === 0 || !popId || !odpId
             }
             className={clsx(
               'rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50',
