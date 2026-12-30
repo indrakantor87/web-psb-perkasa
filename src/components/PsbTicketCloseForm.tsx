@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { clsx } from 'clsx'
 import NextImage from 'next/image'
@@ -29,7 +29,18 @@ type PsbTicketDetail = {
   installSn: string | null
   installNote: string | null
   installRedaman: number | null
+  pembayaran: string | null
   odp: { nama_odp: string; lokasi: string | null } | null
+}
+
+type PopRow = { id: number; nama_pop: string }
+type OdpRow = {
+  id: number
+  nama_odp: string
+  wilayah: string
+  kapasitas: number
+  terpakai: number
+  pop_id: number | null
 }
 
 const MAX_PHOTOS = 6
@@ -97,12 +108,20 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
   const [ticket, setTicket] = useState<PsbTicketDetail | null>(null)
   const [installSn, setInstallSn] = useState('')
   const [installNote, setInstallNote] = useState('')
+  const [pembayaran, setPembayaran] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
   const [redamanInput, setRedamanInput] = useState('')
   const [lat, setLat] = useState('')
   const [lng, setLng] = useState('')
   const [geoStatus, setGeoStatus] = useState<'idle' | 'loading' | 'granted' | 'denied' | 'error' | 'unsupported'>('idle')
   const [geoError, setGeoError] = useState('')
+  const [pops, setPops] = useState<PopRow[]>([])
+  const [odps, setOdps] = useState<OdpRow[]>([])
+  const [popId, setPopId] = useState('')
+  const [odpId, setOdpId] = useState('')
+  const [odpQuery, setOdpQuery] = useState('')
+  const [odpOpen, setOdpOpen] = useState(false)
+  const prefilledRef = useRef(false)
 
   const isClosed = (ticket?.status || '').toUpperCase() === 'CLOSE'
 
@@ -118,7 +137,9 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           const msg = (data as { error?: string })?.error || 'Gagal memuat tiket'
           throw new Error(msg)
         }
-        setTicket(data as PsbTicketDetail)
+        const detail = data as PsbTicketDetail
+        setTicket(detail)
+        setPembayaran(detail.pembayaran ?? '')
       } catch (e: unknown) {
         if (e instanceof DOMException && e.name === 'AbortError') return
         setError(e instanceof Error ? e.message : String(e))
@@ -128,6 +149,87 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
     })()
     return () => controller.abort()
   }, [ticketId])
+
+  // Ambil daftar POP & ODP sekali saat form dibuka (sumber dropdown POP → ODP).
+  useEffect(() => {
+    const controller = new AbortController()
+    ;(async () => {
+      try {
+        const [popRes, odpRes] = await Promise.all([
+          fetch('/api/odp/pop', { signal: controller.signal }),
+          fetch('/api/odp?all=1', { signal: controller.signal }),
+        ])
+        const popData = (await popRes.json().catch(() => [])) as PopRow[]
+        const odpData = (await odpRes.json().catch(() => [])) as OdpRow[]
+        if (popRes.ok && Array.isArray(popData)) setPops(popData)
+        if (odpRes.ok && Array.isArray(odpData)) setOdps(odpData)
+      } catch (e: unknown) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+      }
+    })()
+    return () => controller.abort()
+  }, [])
+
+  // Prefill POP/ODP bila tiket sudah diisi CS (teknisi tetap boleh mengubah).
+  useEffect(() => {
+    if (prefilledRef.current || !ticket) return
+    if (!ticket.odpId) {
+      prefilledRef.current = true
+      return
+    }
+    if (odps.length === 0) return
+    const match = odps.find((o) => o.id === ticket.odpId)
+    if (!match) {
+      prefilledRef.current = true
+      return
+    }
+    setOdpId(String(match.id))
+    setOdpQuery(match.nama_odp)
+    const pop =
+      pops.find((p) => p.id === match.pop_id) ??
+      pops.find((p) => p.nama_pop.toLowerCase() === (match.wilayah || '').toLowerCase())
+    if (pop) setPopId(String(pop.id))
+    prefilledRef.current = true
+  }, [ticket, odps, pops])
+
+  // Opsi ODP difilter POP terpilih: cocokkan pop_id, fallback wilayah === nama_pop.
+  const odpChoices = useMemo(() => {
+    if (!popId) return []
+    const pop = pops.find((p) => String(p.id) === popId)
+    if (!pop) return []
+    return odps.filter(
+      (o) =>
+        o.pop_id === pop.id ||
+        (o.pop_id == null && (o.wilayah || '').toLowerCase() === pop.nama_pop.toLowerCase())
+    )
+  }, [odps, pops, popId])
+
+  // Rekomendasi ODP difilter teks yang diketik teknisi.
+  const odpSuggestions = useMemo(() => {
+    const q = odpQuery.trim().toLowerCase()
+    const base = odpChoices
+    if (!q) return base
+    return base.filter((o) => o.nama_odp.toLowerCase().includes(q))
+  }, [odpChoices, odpQuery])
+
+  const handlePopChange = (value: string) => {
+    setPopId(value)
+    setOdpId('')
+    setOdpQuery('')
+    setOdpOpen(false)
+  }
+
+  const handleOdpInput = (value: string) => {
+    setOdpQuery(value)
+    setOdpId('')
+    setOdpOpen(true)
+  }
+
+  const selectOdp = (odp: OdpRow) => {
+    setOdpId(String(odp.id))
+    setOdpQuery(odp.nama_odp)
+    setOdpOpen(false)
+  }
 
   const wa = useMemo(() => (ticket ? normalizeWaNumber(ticket.phoneNumber) : ''), [ticket])
 
@@ -227,6 +329,10 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
       setError('Titik lokasi wajib diambil terlebih dahulu')
       return
     }
+    if (!popId || !odpId) {
+      setError('POP dan ODP wajib dipilih')
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -236,10 +342,12 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
         body: JSON.stringify({
           installSn: installSn.trim() || null,
           installNote: installNote.trim(),
+          pembayaran: pembayaran.trim() || null,
           installPhotos: photos,
           installLat: latValue,
           installLng: lngValue,
           installRedaman: redamanValue,
+          odpId: Number(odpId),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
@@ -406,6 +514,85 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           />
         </div>
 
+        <div className="space-y-3">
+          <div className="text-sm font-semibold">POP &amp; ODP</div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="space-y-1">
+              <div className="text-xs text-gray-400">POP</div>
+              <select
+                value={popId}
+                onChange={(e) => handlePopChange(e.target.value)}
+                disabled={saving || isClosed}
+                className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none"
+              >
+                <option value="">- Pilih POP -</option>
+                {pops.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nama_pop}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <div className="text-xs text-gray-400">ODP</div>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={odpQuery}
+                  onChange={(e) => handleOdpInput(e.target.value)}
+                  onFocus={() => setOdpOpen(true)}
+                  onBlur={() => window.setTimeout(() => setOdpOpen(false), 150)}
+                  disabled={saving || isClosed || !popId}
+                  placeholder={popId ? 'Ketik nama ODP...' : 'Pilih POP dahulu'}
+                  className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none disabled:opacity-50"
+                />
+                {odpOpen && popId && (
+                  <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-gray-700 bg-gray-900 shadow-lg">
+                    {odpSuggestions.length === 0 ? (
+                      <div className="px-3 py-2 text-xs text-gray-500">Tidak ada ODP ditemukan</div>
+                    ) : (
+                      odpSuggestions.map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => selectOdp(o)}
+                          className={clsx(
+                            'block w-full px-3 py-2 text-left text-sm hover:bg-gray-800',
+                            String(o.id) === odpId ? 'bg-gray-800 font-semibold text-green-300' : 'text-gray-100'
+                          )}
+                        >
+                          {o.nama_odp}{' '}
+                          <span className="text-xs text-gray-400">
+                            ({o.terpakai}/{o.kapasitas > 0 ? o.kapasitas : 8})
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="text-[11px] text-gray-400">
+            Wajib. Ketik untuk mencari ODP pada POP terpilih, lalu pilih dari rekomendasi.
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="text-sm font-semibold">Pembayaran</div>
+          <select
+            value={pembayaran}
+            onChange={(e) => setPembayaran(e.target.value)}
+            disabled={saving || isClosed}
+            className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none"
+          >
+            <option value="">- Pilih -</option>
+            <option value="Cash">Cash</option>
+            <option value="TF">TF</option>
+          </select>
+        </div>
+
         <div className="space-y-2">
           <div className="text-sm font-semibold">
             Foto Bukti Pemasangan (maks {MAX_PHOTOS}, max 10MB / foto)
@@ -465,7 +652,9 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={saving || isClosed || !hasRedaman || !hasLocation || photos.length === 0}
+            disabled={
+              saving || isClosed || !hasRedaman || !hasLocation || photos.length === 0 || !popId || !odpId
+            }
             className={clsx(
               'rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50',
               saving ? 'bg-gray-500' : 'bg-green-600 hover:bg-green-700'

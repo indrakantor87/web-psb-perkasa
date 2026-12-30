@@ -76,6 +76,25 @@ export async function getMarketingUserIdMap() {
   return new Map(users.map((user) => [marketingNameKey(user.name), user.id]))
 }
 
+/**
+ * Peta nama marketing (key ternormalisasi) → nomor WA, bersumber dari data HR
+ * (kolom `Employee.phone`). Nama ganda memakai entri pertama yang memiliki nomor.
+ */
+export async function getMarketingWhatsappMap() {
+  const employees = await prisma.employee.findMany({
+    where: { phone: { not: null } },
+    select: { name: true, phone: true },
+  })
+  const map = new Map<string, string>()
+  for (const employee of employees) {
+    const key = marketingNameKey(employee.name)
+    const phone = String(employee.phone ?? '').trim()
+    if (!key || !phone || map.has(key)) continue
+    map.set(key, phone)
+  }
+  return map
+}
+
 /** Ubah daftar nama marketing menjadi daftar id user unik (hanya yang cocok). */
 export async function resolveMarketingUserIds(values: unknown[]) {
   const idMap = await getMarketingUserIdMap()

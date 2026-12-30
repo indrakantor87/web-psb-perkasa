@@ -4,7 +4,8 @@ import { NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { isAdminRole, isTechnicianRole, normalizeRole } from '@/lib/access'
 import { ensureDbOptimizations } from '@/lib/db-init'
-import { toDisplayMarketingName } from '@/lib/marketing-users'
+import { ensureHrSchemaOnce } from '@/lib/hr-schema'
+import { getMarketingWhatsappMap, marketingNameKey, toDisplayMarketingName } from '@/lib/marketing-users'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,6 +34,8 @@ export async function GET(request: Request) {
   const isAdmin = isAdminRole(role)
   if (!isTech && !isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   await ensureDbOptimizations().catch(() => {})
+  // Pastikan kolom Employee.phone (sumber nomor WA marketing) sudah ada.
+  await ensureHrSchemaOnce().catch(() => {})
 
   const { searchParams } = new URL(request.url)
   const scope = (searchParams.get('scope') || 'today').toLowerCase()
@@ -84,6 +87,7 @@ export async function GET(request: Request) {
       description: true,
       locationMap: true,
       status: true,
+      hasPhoto: true,
       pengawalan: true,
       priority: true,
       dispatchedAt: true,
@@ -106,9 +110,12 @@ export async function GET(request: Request) {
     },
   })
 
+  // Nomor WA marketing bersumber dari data karyawan HR (Employee.phone).
+  const waMap = await getMarketingWhatsappMap()
   const data = tickets.map((t) => ({
     ...t,
     marketingName: toDisplayMarketingName(t.marketingName),
+    marketingPhone: waMap.get(marketingNameKey(t.marketingName)) ?? null,
   }))
 
   return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } })

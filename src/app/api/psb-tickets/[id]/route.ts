@@ -48,6 +48,7 @@ export async function GET(
       installSn: true,
       installNote: true,
       installRedaman: true,
+      pembayaran: true,
       installPhotos: true,
       installPhotoIds: true,
       odp: { select: { nama_odp: true, lokasi: true } },

@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
-import { canAccessMenu, normalizeRole } from '@/lib/access'
+import { canAccessMenu, isTechnicianRole, normalizeRole } from '@/lib/access'
 import { isMarketingOwnerMatch } from '@/lib/marketing-users'
 
 export async function GET(
@@ -10,20 +10,30 @@ export async function GET(
 ) {
   const session = await getSession()
   if (!session) return new NextResponse('Unauthorized', { status: 401 })
-  if (!canAccessMenu(session.user.role, 'list')) return new NextResponse('Forbidden', { status: 403 })
+  const role = normalizeRole(session.user.role)
+  const isTech = isTechnicianRole(role)
+  // Teknisi tidak memiliki menu "list", tetapi perlu melihat foto rumah pada
+  // tiket PSB yang ditugaskan kepadanya.
+  if (!canAccessMenu(session.user.role, 'list') && !isTech) {
+    return new NextResponse('Forbidden', { status: 403 })
+  }
 
   try {
     const { id } = await params
     
     const ticket = await prisma.ticket.findUnique({
       where: { id: parseInt(id) },
-      select: { fotoRumah: true, marketingName: true }
+      select: { fotoRumah: true, marketingName: true, assignedTechnicianId: true }
     })
 
     if (!ticket || !ticket.fotoRumah) {
       return new NextResponse('Not found', { status: 404 })
     }
-    if (normalizeRole(session.user.role) === 'MARKETING') {
+    // Teknisi hanya boleh melihat foto rumah tiket yang ditugaskan kepadanya.
+    if (isTech && ticket.assignedTechnicianId !== session.user.id) {
+      return new NextResponse('Not found', { status: 404 })
+    }
+    if (role === 'MARKETING') {
       if (!isMarketingOwnerMatch(ticket.marketingName, session.user.name)) {
         return new NextResponse('Not found', { status: 404 })
       }

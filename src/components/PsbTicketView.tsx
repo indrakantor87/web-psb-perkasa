@@ -20,9 +20,11 @@ type PsbTicketRow = {
   phoneNumber: string | null
   package: string | null
   marketingName: string | null
+  marketingPhone?: string | null
   description: string | null
   locationMap: string | null
   status: string
+  hasPhoto?: boolean
   pengawalan: string | null
   priority: string | null
   dispatchedAt: string | null
@@ -271,6 +273,7 @@ export function PsbTicketView() {
             const isClosed = (r.status || '').toUpperCase() === 'CLOSE'
             const isLate = isLateRow(r)
             const wa = normalizeWaNumber(r.phoneNumber)
+            const marketingWa = normalizeWaNumber(r.marketingPhone)
             const mapsHref = (r.locationMap || '').trim()
             const odpLabel = r.odp?.nama_odp || (r.odpId ? `#${r.odpId}` : '-')
             const portLabel = r.portNumber ? ` / port ${r.portNumber}` : ''
@@ -353,7 +356,41 @@ export function PsbTicketView() {
                     <div className="rounded-md bg-gray-900 px-3 py-2">
                       <div className="text-xs text-gray-400">Marketing</div>
                       <div className="break-words font-semibold">{r.marketingName || '-'}</div>
+                      {marketingWa ? (
+                        <a
+                          href={`https://wa.me/${marketingWa}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-0.5 inline-block break-words text-xs font-medium text-emerald-300 hover:underline"
+                        >
+                          WA Marketing: {r.marketingPhone}
+                        </a>
+                      ) : (
+                        <div className="mt-0.5 break-words text-xs text-gray-500">
+                          {r.marketingName ? 'No WA marketing belum tersedia' : ''}
+                        </div>
+                      )}
                     </div>
+                    {r.hasPhoto && (
+                      <div className="rounded-md bg-gray-900 px-3 py-2">
+                        <div className="text-xs text-gray-400">Foto Rumah</div>
+                        <a
+                          href={`/api/tickets/${r.id}/photo`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-1 block"
+                        >
+                          <NextImage
+                            src={`/api/tickets/${r.id}/photo`}
+                            alt="Foto Rumah"
+                            width={400}
+                            height={260}
+                            unoptimized
+                            className="h-44 w-full rounded-md border border-gray-800 object-cover"
+                          />
+                        </a>
+                      </div>
+                    )}
                     <div className="rounded-md bg-gray-900 px-3 py-2">
                       <div className="text-xs text-gray-400">ODP / Port</div>
                       <div className="break-words font-semibold">

@@ -85,6 +85,7 @@ export async function GET(request: Request) {
         department: true,
         position: true,
         subdivision: true,
+        phone: true,
         employmentStatus: true,
         joinDate: true,
         fingerprintId: true,
@@ -108,6 +109,7 @@ export async function GET(request: Request) {
         department: employee.department,
         position: employee.position,
         subdivision: employee.subdivision,
+        phone: employee.phone,
         employmentStatus: employee.employmentStatus,
         joinDate: employee.joinDate,
         fingerprintId: isSelfOnly ? null : employee.fingerprintId,
@@ -132,6 +134,7 @@ export async function POST(request: Request) {
   const department = asTrimmed(body.department) || DEFAULT_HR_DIVISION
   const position = asTrimmed(body.position) || 'STAFF'
   const subdivision = asTrimmed(body.subdivision)
+  const phone = asTrimmed(body.phone)
   const employmentStatus = asTrimmed(body.employmentStatus) || 'Karyawan'
   const fingerprintId = asTrimmed(body.fingerprintId)
   const joinDate = parseJoinDate(body.joinDate)
@@ -166,6 +169,7 @@ export async function POST(request: Request) {
         department,
         position,
         subdivision: subdivision || null,
+        phone: phone || null,
         employmentStatus,
         joinDate: joinDate ?? new Date(),
         fingerprintId: fingerprintId || null,
@@ -212,6 +216,9 @@ export async function PUT(request: Request) {
   }
   if (body.subdivision !== undefined) {
     data.subdivision = asTrimmed(body.subdivision) || null
+  }
+  if (body.phone !== undefined) {
+    data.phone = asTrimmed(body.phone) || null
   }
   if (body.employmentStatus !== undefined) {
     const employmentStatus = asTrimmed(body.employmentStatus)

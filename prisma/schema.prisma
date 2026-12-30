@@ -548,6 +548,7 @@ model Employee {
   department       String   @default("Pemasaran dan Pelayanan")
   position         String   @default("STAFF")
   subdivision      String?
+  phone            String?
   employmentStatus String   @default("Karyawan")
   joinDate         DateTime @default(now())
   fingerprintId    String?  @unique

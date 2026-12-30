@@ -25,6 +25,7 @@ type EmployeeRow = {
   department: string
   position: string
   subdivision: string | null
+  phone: string | null
   employmentStatus: string
   joinDate: string
   fingerprintId: string | null
@@ -41,6 +42,7 @@ type FormState = {
   department: string
   position: string
   subdivision: string
+  phone: string
   employmentStatus: string
   joinDate: string
   fingerprintId: string
@@ -61,6 +63,7 @@ function emptyForm(): FormState {
     department: DEFAULT_HR_DIVISION,
     position: DEFAULT_HR_POSITION,
     subdivision: getHrSubdivisions(DEFAULT_HR_DIVISION)[0] ?? '',
+    phone: '',
     employmentStatus: 'Karyawan',
     joinDate: '',
     fingerprintId: '',
@@ -173,6 +176,7 @@ export function HrEmployeesView({ canManage }: HrEmployeesViewProps) {
       department: row.department || DEFAULT_HR_DIVISION,
       position: row.position || DEFAULT_HR_POSITION,
       subdivision: row.subdivision || getHrSubdivisions(row.department || DEFAULT_HR_DIVISION)[0] || '',
+      phone: row.phone ?? '',
       employmentStatus: row.employmentStatus || 'Karyawan',
       joinDate: toDateInput(row.joinDate),
       fingerprintId: row.fingerprintId ?? '',
@@ -196,6 +200,7 @@ export function HrEmployeesView({ canManage }: HrEmployeesViewProps) {
       department: form.department,
       position: form.position.trim() || DEFAULT_HR_POSITION,
       subdivision: form.subdivision,
+      phone: form.phone.trim(),
       employmentStatus: form.employmentStatus,
       fingerprintId: form.fingerprintId.trim(),
       isActive: form.isActive,
@@ -410,6 +415,16 @@ export function HrEmployeesView({ canManage }: HrEmployeesViewProps) {
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
                   />
                 </label>
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  No. WhatsApp
+                  <input
+                    type="text"
+                    value={form.phone}
+                    onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))}
+                    placeholder="cth. 0812xxxxxxx"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </label>
                 <label className="text-xs font-medium text-slate-600 sm:col-span-2 dark:text-slate-300">
                   Akun Pengguna
                   <select
@@ -572,6 +587,7 @@ export function HrEmployeesView({ canManage }: HrEmployeesViewProps) {
                       <th className="px-4 py-3 font-semibold">Nama</th>
                       <th className="px-4 py-3 font-semibold">Jabatan</th>
                       <th className="px-4 py-3 font-semibold">Sub Divisi</th>
+                      <th className="px-4 py-3 font-semibold">No. WA</th>
                       <th className="px-4 py-3 font-semibold">Divisi</th>
                       <th className="px-4 py-3 font-semibold">Status</th>
                       <th className="px-4 py-3 font-semibold">ID Fingerprint</th>
@@ -588,6 +604,7 @@ export function HrEmployeesView({ canManage }: HrEmployeesViewProps) {
                         <td className="px-4 py-3 font-medium text-ink">{row.name}</td>
                         <td className="px-4 py-3 text-ink-muted">{row.position || '-'}</td>
                         <td className="px-4 py-3 text-ink-muted">{row.subdivision || '-'}</td>
+                        <td className="px-4 py-3 tabular-nums text-ink-muted">{row.phone || '-'}</td>
                         <td className="px-4 py-3 text-ink-muted">{row.department || '-'}</td>
                         <td className="px-4 py-3 text-ink-muted">{row.employmentStatus || '-'}</td>
                         <td className="px-4 py-3 tabular-nums text-ink-muted">{row.fingerprintId || '-'}</td>
@@ -665,6 +682,10 @@ export function HrEmployeesView({ canManage }: HrEmployeesViewProps) {
                           <div className="flex justify-between gap-3">
                             <dt className="text-ink-muted">Sub Divisi</dt>
                             <dd className="text-right font-medium text-ink">{row.subdivision || '-'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-3">
+                            <dt className="text-ink-muted">No. WA</dt>
+                            <dd className="text-right font-medium text-ink tabular-nums">{row.phone || '-'}</dd>
                           </div>
                           <div className="flex justify-between gap-3">
                             <dt className="text-ink-muted">Divisi</dt>

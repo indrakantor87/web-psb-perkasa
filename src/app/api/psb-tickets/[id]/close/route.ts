@@ -47,6 +47,8 @@ export async function POST(
     .slice(0, MAX_PHOTOS)
   const installNote = String(body.installNote ?? '').trim()
   const installSn = String(body.installSn ?? '').trim() || null
+  // Isian pembayaran (teks bebas, opsional) diisi teknisi saat menutup tiket.
+  const pembayaran = String(body.pembayaran ?? '').trim() || null
 
   if (photos.length === 0) {
     return NextResponse.json({ error: 'Minimal 1 foto bukti pemasangan' }, { status: 400 })
@@ -60,8 +62,6 @@ export async function POST(
     select: {
       id: true,
       status: true,
-      odpId: true,
-      portNumber: true,
       assignedTechnicianId: true,
       customerName: true,
       marketingName: true,
@@ -75,10 +75,11 @@ export async function POST(
     return NextResponse.json({ error: 'Tiket ini bukan tugas Anda' }, { status: 403 })
   }
 
-  // ODP/port opsional dapat diisi atau diubah saat close.
-  const odpId = body.odpId != null ? toNumberOrNull(body.odpId) : ticket.odpId
-  const portNumber =
-    body.portNumber != null ? toNumberOrNull(body.portNumber) : ticket.portNumber
+  // ODP WAJIB dipilih teknisi saat menutup tiket (yang dihitung: jumlah pelanggan per ODP).
+  const odpId = toNumberOrNull(body.odpId)
+  if (odpId == null || odpId <= 0) {
+    return NextResponse.json({ error: 'ODP wajib dipilih' }, { status: 400 })
+  }
 
   // §13.5: simpan foto ke file store (bukan base64 di kolom), agar baris tidak membengkak.
   const installPhotoIds = await saveTicketPhotosFromDataUrls(ticketId, photos)
@@ -100,18 +101,19 @@ export async function POST(
       installRedaman: toNumberOrNull(body.installRedaman),
       installPhotos: [],
       installPhotoIds,
-      ...(odpId != null ? { odpId } : {}),
-      ...(portNumber != null ? { portNumber } : {}),
+      // Sama seperti CS: pilihan teknisi menggantikan nilai sebelumnya.
+      pembayaran,
+      odpId,
     },
   })
 
   // Tiket belum terpasang sebelumnya, jadi tambah pemakaian port ODP satu kali.
-  if (odpId != null) {
-    await adjustOdpTerpakai(odpId, 1)
-  }
+  await adjustOdpTerpakai(odpId, 1)
 
   cache.invalidateByPrefix('tickets-list:')
   cache.invalidateByPrefix('tickets:')
+  // Menu Port ODP harus langsung mencerminkan angka terpakai terbaru.
+  cache.invalidateByPrefix('odp:')
 
   try {
     const ownerIds = await resolveMarketingUserIds([ticket.marketingName])
