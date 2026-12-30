@@ -12,6 +12,7 @@ import {
   isSalesSupervisor,
 } from '@/lib/access'
 import { sendPushToAllDevices } from '@/lib/push'
+import { jakartaMonthRange } from '@/lib/jakarta-time'
 
 export const runtime = 'nodejs'
 
@@ -388,6 +389,9 @@ export async function GET(request: Request) {
     const baseParts: string[] = []
     const baseParams: unknown[] = []
 
+    // Non-teknisi memakai periode tiket (bulan buka). Untuk teknisi default
+    // global (Open/Preventive/Overdue), kecuali tab Close yang dibatasi bulan
+    // tanggal close — lihat whereParts.
     if (!isTechnicianRole(roleUpper)) {
       baseParams.push(month)
       baseParts.push(`"periodMonth" = $${baseParams.length}`)
@@ -443,6 +447,16 @@ export async function GET(request: Request) {
         params.push(statusFilter)
         whereParts.push(`COALESCE(UPPER(TRIM("status")), '') = $${params.length}`)
       }
+    }
+
+    // Teknisi: tab Close dibatasi bulan tanggal close, agar hitungan ter-reset
+    // tiap bulan dan historis bisa ditelusuri dengan mengganti bulan.
+    if (isTechnicianRole(roleUpper) && statusFilter === 'CLOSE') {
+      const { start, end } = jakartaMonthRange(year, month)
+      params.push(start)
+      whereParts.push(`"closedAt" >= $${params.length}`)
+      params.push(end)
+      whereParts.push(`"closedAt" < $${params.length}`)
     }
 
     if (problemCategory) {
@@ -531,6 +545,9 @@ export async function GET(request: Request) {
 
     const repeatedKeyCounts = new Map<string, number>()
     const nowMs = Date.now()
+    // Teknisi: kartu Close hanya menghitung tiket yang di-close pada bulan terpilih;
+    // kartu lain tetap global (seluruh tiket belum selesai).
+    const techCloseRange = isTechnicianRole(roleUpper) ? jakartaMonthRange(year, month) : null
     let open = 0
     let preventiveOpen = 0
     let close = 0
@@ -555,7 +572,18 @@ export async function GET(request: Request) {
       const statusKey = String(row.status ?? '').trim().toUpperCase()
       const isClose = row.closedAt != null || statusKey === 'CLOSE' || statusKey === 'CLOSED'
       if (isClose) {
-        close += 1
+        if (techCloseRange) {
+          const closedMs = row.closedAt ? new Date(row.closedAt).getTime() : Number.NaN
+          if (
+            Number.isFinite(closedMs) &&
+            closedMs >= techCloseRange.start.getTime() &&
+            closedMs < techCloseRange.end.getTime()
+          ) {
+            close += 1
+          }
+        } else {
+          close += 1
+        }
         continue
       }
 

@@ -585,9 +585,9 @@ export function TroubleTicketView({
     try {
       const nowMs = Date.now()
       const params = new URLSearchParams()
+      params.set('month', String(month))
+      params.set('year', String(year))
       if (!isTroubleshoots) {
-        params.set('month', String(month))
-        params.set('year', String(year))
         params.set('limit', String(pageSize))
         params.set('page', String(page))
       } else {
@@ -1348,34 +1348,30 @@ export function TroubleTicketView({
       <Card className="p-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="grid grid-cols-2 gap-2 md:flex md:flex-row md:items-end">
-          {!isTroubleshoots && (
-            <>
-              <div className="flex flex-col">
-                <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Bulan</span>
-                <select
-                  value={month}
-                  onChange={(e) => setMonth(Number(e.target.value))}
-                  className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-44"
-                >
-                  {months.map((m, idx) => (
-                    <option key={m} value={idx + 1}>{m}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-col">
-                <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Tahun</span>
-                <select
-                  value={year}
-                  onChange={(e) => setYear(Number(e.target.value))}
-                  className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-32"
-                >
-                  {years.map((y) => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
-                </select>
-              </div>
-            </>
-          )}
+          <div className="flex flex-col">
+            <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Bulan</span>
+            <select
+              value={month}
+              onChange={(e) => setMonth(Number(e.target.value))}
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-44"
+            >
+              {months.map((m, idx) => (
+                <option key={m} value={idx + 1}>{m}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col">
+            <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Tahun</span>
+            <select
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white md:w-32"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </div>
           <div className="col-span-2 flex flex-col md:col-span-1">
             <span className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Cari</span>
             <input
