@@ -10,6 +10,7 @@ import {
   Package,
   Phone,
   RefreshCw,
+  X,
 } from 'lucide-react'
 import NextImage from 'next/image'
 import { Card } from '@/components/ui/Card'
@@ -97,6 +98,7 @@ export function PsbTicketView() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null)
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -374,11 +376,11 @@ export function PsbTicketView() {
                     {r.hasPhoto && (
                       <div className="rounded-md bg-gray-900 px-3 py-2">
                         <div className="text-xs text-gray-400">Foto Rumah</div>
-                        <a
-                          href={`/api/tickets/${r.id}/photo`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-1 block"
+                        <button
+                          type="button"
+                          onClick={() => setPhotoPreview(`/api/tickets/${r.id}/photo`)}
+                          className="mt-1 block w-full"
+                          aria-label="Perbesar foto rumah"
                         >
                           <NextImage
                             src={`/api/tickets/${r.id}/photo`}
@@ -388,7 +390,8 @@ export function PsbTicketView() {
                             unoptimized
                             className="h-44 w-full rounded-md border border-gray-800 object-cover"
                           />
-                        </a>
+                        </button>
+                        <div className="mt-1 text-[11px] text-gray-500">Ketuk foto untuk memperbesar</div>
                       </div>
                     )}
                     <div className="rounded-md bg-gray-900 px-3 py-2">
@@ -505,6 +508,34 @@ export function PsbTicketView() {
               </div>
             )
           })}
+        </div>
+      )}
+
+      {photoPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Foto Rumah"
+          onClick={() => setPhotoPreview(null)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4"
+        >
+          <button
+            type="button"
+            aria-label="Tutup foto"
+            onClick={() => setPhotoPreview(null)}
+            className="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white hover:bg-black/80"
+          >
+            <X size={22} />
+          </button>
+          <NextImage
+            src={photoPreview}
+            alt="Foto Rumah"
+            width={1200}
+            height={1600}
+            unoptimized
+            onClick={(e) => e.stopPropagation()}
+            className="h-auto w-auto max-h-[85vh] max-w-full rounded-lg object-contain"
+          />
         </div>
       )}
     </div>
