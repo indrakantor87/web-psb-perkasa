@@ -81,6 +81,13 @@ export async function POST(
     return NextResponse.json({ error: 'ODP wajib dipilih' }, { status: 400 })
   }
 
+  // Kolom "Port ODP" pada daftar PSB (pengganti KMZ) diisi otomatis dengan nama ODP.
+  const odpRow = await prisma.odp.findUnique({
+    where: { id: odpId },
+    select: { nama_odp: true },
+  })
+  const odpNama = odpRow?.nama_odp ?? null
+
   // §13.5: simpan foto ke file store (bukan base64 di kolom), agar baris tidak membengkak.
   const installPhotoIds = await saveTicketPhotosFromDataUrls(ticketId, photos)
   if (installPhotoIds.length === 0) {
@@ -104,6 +111,7 @@ export async function POST(
       // Sama seperti CS: pilihan teknisi menggantikan nilai sebelumnya.
       pembayaran,
       odpId,
+      kmz: odpNama ?? undefined,
     },
   })
 

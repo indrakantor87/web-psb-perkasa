@@ -669,11 +669,11 @@ export function TicketList({ tickets, userRole, userName, isSalesSupervisor = fa
       if (res.ok) {
         router.refresh()
       } else {
-        alert('Gagal menyimpan KMZ')
+        alert('Gagal menyimpan Port ODP')
         router.refresh()
       }
     } catch {
-      alert('Error menyimpan KMZ')
+      alert('Error menyimpan Port ODP')
       router.refresh()
     }
   }
@@ -707,7 +707,7 @@ export function TicketList({ tickets, userRole, userName, isSalesSupervisor = fa
         'Marketing': toDisplayMarketingName(ticket.marketingName),
         'Nama Teknisi': ticket.teknisi || '-',
         'Pengawalan': ticket.pengawalan || '-',
-        'KMZ': ticket.kmz || '-',
+        'Port ODP': ticket.kmz || '-',
         'Keterangan': ticket.description || '-',
         'Pembayaran': ticket.pembayaran || '-',
         'Status': ticket.status,
@@ -1606,14 +1606,14 @@ export function TicketList({ tickets, userRole, userName, isSalesSupervisor = fa
                                 ) : <PengawalanMissingBadge />,
                               },
                               {
-                                label: 'KMZ',
+                                label: 'Port ODP',
                                 value: canEditKmz ? (
                                   <div className="flex flex-wrap items-center gap-2">
                                     <input
                                       value={kmzEdit?.id === ticket.id ? kmzEdit.value : (ticket.kmz || '')}
                                       onChange={(e) => setKmzEdit({ id: ticket.id, value: e.target.value })}
                                       className="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2 py-1 text-xs text-black dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                                      placeholder="Masukkan atau edit KMZ"
+                                      placeholder="Masukkan atau edit Port ODP"
                                     />
                                     <button
                                       type="button"
@@ -1633,7 +1633,7 @@ export function TicketList({ tickets, userRole, userName, isSalesSupervisor = fa
                                     )}
                                   </div>
                                 ) : ticket.kmz ? (
-                                  <a href={ticket.kmz} target="_blank" rel="noreferrer" className="font-medium text-blue-600 hover:underline dark:text-blue-400">Buka KMZ</a>
+                                  <span className="break-words">{ticket.kmz}</span>
                                 ) : '-',
                               },
                               {
@@ -2100,7 +2100,7 @@ export function TicketList({ tickets, userRole, userName, isSalesSupervisor = fa
 
                 {canManageRows && (
                    <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">KMZ</label>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Port ODP</label>
                     <input
                       type="text"
                       value={editTicket.kmz || ''}

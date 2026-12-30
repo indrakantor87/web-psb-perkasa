@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       if (['MARKETING','NAMA MARKETING','SALES','SALES MARKETING','PEMASAR','PEMASARAN'].includes(k)) return 'marketingName'
       if (['FOTO RUMAH','FOTO','PHOTO','PHOTO HOUSE','FOTO CUSTOMER','RUMAH'].includes(k)) return 'fotoRumah'
       if (['PENGAWALAN','PENGAMANAN','GUARD'].includes(k)) return 'pengawalan'
-      if (['KMZ'].includes(k)) return 'kmz'
+      if (['KMZ','PORT ODP','PORTODP','PORT ODP '].includes(k)) return 'kmz'
       if (['PRIORITAS','PRIORITY','TINGKAT PRIORITAS'].includes(k)) return 'priority'
       if (['KETERANGAN','CATATAN','DESCRIPTION','NOTES','CATAT'].includes(k)) return 'description'
       if (['PEMBAYARAN','PAYMENT','METODE BAYAR','CARA BAYAR'].includes(k)) return 'pembayaran'
