@@ -43,6 +43,9 @@ type OdpRow = {
 
 const MAX_PHOTOS = 6
 
+// Label pilihan cepat saat ODP belum terdata di sistem.
+const BELUM_KMZ_LABEL = 'Belum Update KMZ'
+
 function normalizeWaNumber(input: string | null | undefined) {
   const digits = (input || '').replace(/\D/g, '')
   if (!digits) return ''
@@ -244,6 +247,13 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
     setOdpOpen(false)
   }
 
+  // ODP belum terdata → izinkan teks bebas (pintasan "Belum Update KMZ").
+  const selectBelumUpdateKmz = () => {
+    setOdpId('')
+    setOdpQuery(BELUM_KMZ_LABEL)
+    setOdpOpen(false)
+  }
+
   const wa = useMemo(() => (ticket ? normalizeWaNumber(ticket.phoneNumber) : ''), [ticket])
 
   const handleFileChange = useCallback(
@@ -281,6 +291,8 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
 
   const redamanValue = parseRedamanDbm(redamanInput)
   const hasRedaman = redamanValue !== null
+  // ODP wajib diisi: dari daftar (odpId) atau teks bebas bila ODP belum terdata.
+  const hasOdp = Boolean(odpId) || odpQuery.trim().length > 0
   // Nama teknisi: minimal 1 wajib terisi (maks 3).
   const filledTeknisiNames = teknisiNames.map((n) => n.trim()).filter((n) => n.length > 0)
   const hasTeknisi = filledTeknisiNames.length > 0
@@ -306,8 +318,12 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
       setError(`Redaman optik wajib diisi (${REDAMAN_MIN_DBM} s/d ${REDAMAN_MAX_DBM} dBm)`)
       return
     }
-    if (!popId || !odpId) {
-      setError('POP dan ODP wajib dipilih')
+    if (!popId) {
+      setError('POP wajib dipilih')
+      return
+    }
+    if (!hasOdp) {
+      setError('ODP wajib diisi')
       return
     }
     setSaving(true)
@@ -323,7 +339,8 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
           teknisiNames: filledTeknisiNames,
           installPhotos: photos,
           installRedaman: redamanValue,
-          odpId: Number(odpId),
+          odpId: odpId ? Number(odpId) : null,
+          odpName: odpQuery.trim() || null,
         }),
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
@@ -527,8 +544,23 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
                 />
                 {odpOpen && popId && (
                   <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-gray-700 bg-gray-900 shadow-lg">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={selectBelumUpdateKmz}
+                      className={clsx(
+                        'block w-full border-b border-gray-800 px-3 py-2 text-left text-sm hover:bg-gray-800',
+                        odpQuery.trim().toLowerCase() === BELUM_KMZ_LABEL.toLowerCase()
+                          ? 'bg-gray-800 font-semibold text-green-300'
+                          : 'text-amber-200'
+                      )}
+                    >
+                      {BELUM_KMZ_LABEL}
+                    </button>
                     {odpSuggestions.length === 0 ? (
-                      <div className="px-3 py-2 text-xs text-gray-500">Tidak ada ODP ditemukan</div>
+                      <div className="px-3 py-2 text-xs text-gray-500">
+                        ODP belum terdata. Teks yang diketik akan dipakai apa adanya.
+                      </div>
                     ) : (
                       odpSuggestions.map((o) => (
                         <button
@@ -554,7 +586,8 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
             </div>
           </div>
           <div className="text-[11px] text-gray-400">
-            Wajib. Ketik untuk mencari ODP pada POP terpilih, lalu pilih dari rekomendasi.
+            Wajib. Cari &amp; pilih ODP dari daftar, atau ketik teks bebas bila ODP belum terdata
+            (mis. pilih {BELUM_KMZ_LABEL}).
           </div>
         </div>
 
@@ -632,7 +665,7 @@ export function PsbTicketCloseForm({ ticketId }: { ticketId: number }) {
             type="button"
             onClick={handleSubmit}
             disabled={
-              saving || isClosed || !hasTeknisi || !hasRedaman || photos.length === 0 || !popId || !odpId
+              saving || isClosed || !hasTeknisi || !hasRedaman || photos.length === 0 || !popId || !hasOdp
             }
             className={clsx(
               'rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50',

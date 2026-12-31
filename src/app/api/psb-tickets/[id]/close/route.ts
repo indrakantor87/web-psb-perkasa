@@ -90,18 +90,30 @@ export async function POST(
     return NextResponse.json({ error: 'Tiket sudah terpasang' }, { status: 400 })
   }
 
-  // ODP WAJIB dipilih teknisi saat menutup tiket (yang dihitung: jumlah pelanggan per ODP).
+  // ODP bisa dipilih dari daftar ATAU diisi teks bebas bila ODP belum terdata
+  // (mis. "Belum Update KMZ"). Nilai ini mengisi kolom "Port ODP" pada daftar PSB.
   const odpId = toNumberOrNull(body.odpId)
-  if (odpId == null || odpId <= 0) {
-    return NextResponse.json({ error: 'ODP wajib dipilih' }, { status: 400 })
+  const odpNameInput = String(body.odpName ?? '').replace(/\s+/g, ' ').trim() || null
+  if ((odpId == null || odpId <= 0) && !odpNameInput) {
+    return NextResponse.json({ error: 'ODP wajib diisi' }, { status: 400 })
   }
 
-  // Kolom "Port ODP" pada daftar PSB (pengganti KMZ) diisi otomatis dengan nama ODP.
-  const odpRow = await prisma.odp.findUnique({
-    where: { id: odpId },
-    select: { nama_odp: true },
-  })
-  const odpNama = odpRow?.nama_odp ?? null
+  let odpNama: string | null = null
+  let usedOdpId: number | null = null
+  if (odpId != null && odpId > 0) {
+    const odpRow = await prisma.odp.findUnique({
+      where: { id: odpId },
+      select: { nama_odp: true },
+    })
+    if (!odpRow) {
+      return NextResponse.json({ error: 'ODP tidak ditemukan' }, { status: 400 })
+    }
+    odpNama = odpRow.nama_odp
+    usedOdpId = odpId
+  } else {
+    // Teks bebas: ODP belum terdata, jadi tidak menambah pemakaian port ODP.
+    odpNama = odpNameInput
+  }
 
   // §13.5: simpan foto ke file store (bukan base64 di kolom), agar baris tidak membengkak.
   const installPhotoIds = await saveTicketPhotosFromDataUrls(ticketId, photos)
@@ -128,13 +140,13 @@ export async function POST(
       teknisi: teknisiNames.join(', '),
       // Sama seperti CS: pilihan teknisi menggantikan nilai sebelumnya.
       pembayaran,
-      odpId,
+      odpId: usedOdpId,
       kmz: odpNama ?? undefined,
     },
   })
 
-  // Tiket belum terpasang sebelumnya, jadi tambah pemakaian port ODP satu kali.
-  await adjustOdpTerpakai(odpId, 1)
+  // Hanya ODP terdaftar yang menambah pemakaian port ODP.
+  if (usedOdpId != null) await adjustOdpTerpakai(usedOdpId, 1)
 
   cache.invalidateByPrefix('tickets-list:')
   cache.invalidateByPrefix('tickets:')
