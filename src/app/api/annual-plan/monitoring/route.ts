@@ -58,9 +58,12 @@ export async function GET(request: Request) {
     const months = Array.from({ length: 12 }, (_, index) => {
       const month = index + 1
       const target = Number(targetByMonth.get(month) ?? 0)
-      const actual = Number(actualByMonth.get(month) ?? 0)
       const budget = Number(budgetByMonth.get(month) ?? 0)
       const isElapsed = year < currentYear || (year === currentYear && month <= currentMonth)
+      // Realisasi hanya bermakna untuk bulan yang sudah berjalan. Bulan yang belum
+      // berjalan (termasuk seluruh bulan pada tahun yang belum dimulai) selalu 0,
+      // sehingga tahun baru tidak menampilkan realisasi.
+      const actual = isElapsed ? Number(actualByMonth.get(month) ?? 0) : 0
       return { month, target, actual, budget, status: resolveStatus(target, actual, isElapsed) }
     })
 
