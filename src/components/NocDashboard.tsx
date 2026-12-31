@@ -5,7 +5,6 @@ import Link from 'next/link'
 import {
   Activity,
   AlertTriangle,
-  ArrowDownUp,
   CheckCircle2,
   CircleHelp,
   Clock3,
@@ -271,7 +270,7 @@ export function NocDashboard() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">Network Operations Center</p>
               <h1 className="mt-1 text-xl font-extrabold sm:text-2xl">Monitoring Jaringan</h1>
-              <p className="mt-1 text-xs text-slate-300 sm:text-sm">Status layanan media sosial, performa probe, dan insiden operasional</p>
+              <p className="mt-1 text-xs text-slate-300 sm:text-sm">Status layanan media sosial, performa ping, dan insiden operasional</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -289,7 +288,7 @@ export function NocDashboard() {
               hasRecentProbe ? 'bg-white/10 text-slate-100' : 'bg-amber-300/15 text-amber-100'
             }`}>
               <span className={`h-2 w-2 rounded-full ${hasRecentProbe ? 'animate-pulse bg-emerald-400' : 'bg-amber-300'}`} />
-              {hasRecentProbe ? 'Probe segar' : 'Probe stale'}
+              {hasRecentProbe ? 'Ping terbaru' : 'Ping lama'}
             </span>
             <button
               type="button"
@@ -305,7 +304,7 @@ export function NocDashboard() {
         <div className="relative mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-white/10 pt-3 text-[11px] text-slate-300">
           <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />Pemeriksaan terakhir: {formatDateTime(checkedAt)}</span>
           <span>Data dashboard diperbarui: {data ? formatDateTime(data.generatedAt) : 'Memuat...'}</span>
-          <span>Probe HTTP ke layanan media sosial</span>
+          <span>Ping ke layanan media sosial</span>
         </div>
       </section>
 
@@ -315,10 +314,10 @@ export function NocDashboard() {
         </div>
       )}
 
-      <section aria-label="Ringkasan jaringan" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="Ringkasan jaringan" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
         <KpiCard
           icon={Gauge}
-          label="Availability Probe"
+          label="Keberhasilan Ping"
           value={formatPercent(data?.network.availabilityPercent ?? null)}
           detail="Keberhasilan pemeriksaan 24 jam"
           tone="blue"
@@ -341,22 +340,8 @@ export function NocDashboard() {
           icon={Activity}
           label="Latency Rata-rata"
           value={formatLatency(data?.network.avgLatencyMs ?? null)}
-          detail="Sampel probe berhasil · 24 jam"
+          detail="Sampel ping berhasil · 24 jam"
           tone="cyan"
-        />
-        <KpiCard
-          icon={ArrowDownUp}
-          label="Traffic Total"
-          value="Belum tersedia"
-          detail={data?.telemetry.traffic.label ?? 'Menunggu integrasi RouterOS'}
-          tone="violet"
-        />
-        <KpiCard
-          icon={Radio}
-          label="Sesi PPPoE Aktif"
-          value="Belum tersedia"
-          detail={data?.telemetry.pppoe.label ?? 'Menunggu verifikasi RouterOS'}
-          tone="amber"
         />
       </section>
 
@@ -429,8 +414,8 @@ export function NocDashboard() {
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
             <Panel
-              title="Performa Probe"
-              description="Availability probe media sosial per jam · 24 jam terakhir"
+              title="Performa Ping Social Media"
+              description="Keberhasilan ping ke media sosial per jam · 24 jam terakhir"
               className="xl:col-span-7"
             >
               <div className="h-[250px] w-full">
@@ -454,7 +439,7 @@ export function NocDashboard() {
                     />
                     <Tooltip
                       labelFormatter={(value) => formatDateTime(String(value))}
-                      formatter={(value) => [value == null ? 'Belum ada data' : `${Number(value).toFixed(2)}%`, 'Availability']}
+                      formatter={(value) => [value == null ? 'Belum ada data' : `${Number(value).toFixed(2)}%`, 'Keberhasilan']}
                       contentStyle={{ borderRadius: 12, borderColor: '#cbd5e1', fontSize: 12 }}
                     />
                     <Line
@@ -471,7 +456,7 @@ export function NocDashboard() {
                 </ResponsiveContainer>
               </div>
               <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                Tidak ada garis SLA karena target SLA monitoring belum dikonfigurasi.
+                Belum ada garis target karena target SLA monitoring belum diatur.
               </p>
             </Panel>
 
@@ -518,20 +503,7 @@ export function NocDashboard() {
             </Panel>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Panel
-              title="Tren Traffic Jaringan"
-              description="Counter interface uplink RouterOS"
-              className="min-h-[210px]"
-            >
-              <div className="flex min-h-32 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/80 px-4 text-center dark:border-slate-700 dark:bg-slate-950/40">
-                <ArrowDownUp className="mb-2 h-6 w-6 text-violet-500" />
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Telemetry RouterOS belum tersedia</p>
-                <p className="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
-                  Grafik inbound dan outbound akan muncul setelah versi API, perangkat, dan interface uplink dikonfirmasi.
-                </p>
-              </div>
-            </Panel>
+          <div className="grid grid-cols-1 gap-4">
             <Panel
               title="Status Monitoring"
               description="Ringkasan kualitas dan kesegaran data"
@@ -541,7 +513,7 @@ export function NocDashboard() {
                 <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70">
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Availability 24 jam</p>
                   <p className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">{formatPercent(data?.network.availabilityPercent ?? null)}</p>
-                  <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Dari sampel probe media sosial tersimpan</p>
+                  <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Dari sampel ping media sosial tersimpan</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70">
                   <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Pemeriksaan Terakhir</p>
@@ -570,7 +542,7 @@ export function NocDashboard() {
               : overallStatus === 'DOWN'
                 ? <ShieldAlert className="h-4 w-4 text-red-400" />
                 : <CircleHelp className="h-4 w-4 text-amber-300" />}
-            {overallStatus === 'UP' ? 'Monitoring layanan normal' : overallStatus === 'DOWN' ? 'Gangguan layanan terdeteksi' : 'Menunggu data probe'}
+            {overallStatus === 'UP' ? 'Monitoring layanan normal' : overallStatus === 'DOWN' ? 'Gangguan layanan terdeteksi' : 'Menunggu data ping'}
           </span>
           <span className="text-slate-400">Dipantau: {data?.network.platformTotal ?? 0} platform</span>
           <span className="text-slate-400">Online: {summary?.up ?? 0}</span>
