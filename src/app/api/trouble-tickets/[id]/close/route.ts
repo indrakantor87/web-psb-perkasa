@@ -4,6 +4,7 @@ import { getSession } from '@/lib/auth'
 import { saveTicketPhotos } from '@/lib/trouble-ticket-photo-store'
 import { canMutateTroubleTicketRecords, isMarketingServiceManager, normalizeRole } from '@/lib/access'
 import { validateCloseMeasurements } from '@/lib/trouble-ticket-close-validation'
+import { sendPushToUsers } from '@/lib/push'
 
 export const runtime = 'nodejs'
 
@@ -186,7 +187,9 @@ export async function POST(
 
     const closeBy = String(session.user.name ?? session.user.username ?? '').trim() || null
     const closeNotesVal = closeNotes || null
-    const rows = await prisma.$queryRawUnsafe<Array<{ id: number }>>(
+    const rows = await prisma.$queryRawUnsafe<
+      Array<{ id: number; customerName: string | null; ticketCode: string | null; createdById: number | null }>
+    >(
       `UPDATE "TroubleTicket"
        SET "status" = 'CLOSE',
            "closedAt" = NOW(),
@@ -202,7 +205,7 @@ export async function POST(
            "updatedAt" = NOW()
        WHERE "id" = $1
          AND ($6::int IS NULL OR "createdById" = $6)
-       RETURNING "id";`,
+       RETURNING "id", "customerName", "ticketCode", "createdById";`,
       targetId,
       closeNotesVal,
       closeBy,
@@ -215,6 +218,24 @@ export async function POST(
       teknisiNames.join(', ')
     )
     if (!rows[0]) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+    // Notifikasi ke pembuat tiket (analog "PSB Terpasang" pada modul PSB).
+    try {
+      const updated = rows[0]
+      const customer = String(updated.customerName ?? '').trim()
+      const code = String(updated.ticketCode ?? '').trim() || `#${targetId}`
+      await sendPushToUsers([Number(updated.createdById ?? 0)].filter((n) => n > 0), {
+        title: 'Trouble Ticket Selesai',
+        body: `${[code, customer].filter(Boolean).join(' - ')} telah selesai ditangani`,
+        data: {
+          type: 'trouble-closed',
+          module: 'trouble-ticket',
+          ticketId: targetId,
+          target: `/trouble-ticket?focus=${targetId}`,
+        },
+      })
+    } catch {}
+
     return NextResponse.json({ ok: true })
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e)
