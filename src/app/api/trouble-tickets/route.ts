@@ -14,31 +14,60 @@ import {
 import { sendPushToAllDevices } from '@/lib/push'
 import { jakartaMonthRange } from '@/lib/jakarta-time'
 import { ensureHrSchemaOnce } from '@/lib/hr-schema'
-import { resolveTroubleTicketMarketing, type TroubleTicketMarketing } from '@/lib/marketing-users'
+import {
+  resolveTroubleTicketMarketing,
+  resolveTroubleTicketPsbDetails,
+  type TroubleTicketMarketing,
+  type TroubleTicketPsbDetails,
+} from '@/lib/marketing-users'
 
 export const runtime = 'nodejs'
 
 /**
- * Tambahkan nama & nomor WA marketing (otomatis dari data PSB) ke setiap baris
- * Trouble Ticket. Baris tanpa kecocokan bernilai null agar UI menampilkan "-".
+ * Tambahkan nama & nomor WA marketing (otomatis dari data PSB) beserta detail
+ * teknis (ODP, lokasi ODP, serial number) dari data PSB yang sudah di-close
+ * teknisi. Baris tanpa kecocokan bernilai null agar UI menampilkan "-".
  */
 async function withTroubleMarketing(
   rows: Array<Record<string, unknown>>,
-): Promise<Array<Record<string, unknown> & TroubleTicketMarketing>> {
+): Promise<Array<Record<string, unknown> & TroubleTicketMarketing & TroubleTicketPsbDetails>> {
+  const emptyPsb: TroubleTicketPsbDetails = {
+    psbOdpNama: null,
+    psbOdpLokasi: null,
+    psbOdpLat: null,
+    psbOdpLng: null,
+    psbSn: null,
+  }
   if (rows.length === 0) {
-    return rows.map((row) => ({ ...row, marketingName: null, marketingPhone: null }))
+    return rows.map((row) => ({
+      ...row,
+      marketingName: null,
+      marketingPhone: null,
+      ...emptyPsb,
+    }))
   }
   const source = rows.map((row) => ({
     id: Number(row.id),
     waNumber: row.waNumber,
     customerName: row.customerName,
   }))
-  const map = await resolveTroubleTicketMarketing(source).catch(
-    () => new Map<number, TroubleTicketMarketing>(),
-  )
+  const [marketingMap, psbMap] = await Promise.all([
+    resolveTroubleTicketMarketing(source).catch(() => new Map<number, TroubleTicketMarketing>()),
+    resolveTroubleTicketPsbDetails(source).catch(() => new Map<number, TroubleTicketPsbDetails>()),
+  ])
   return rows.map((row) => {
-    const info = map.get(Number(row.id))
-    return { ...row, marketingName: info?.marketingName ?? null, marketingPhone: info?.marketingPhone ?? null }
+    const info = marketingMap.get(Number(row.id))
+    const psb = psbMap.get(Number(row.id)) ?? emptyPsb
+    return {
+      ...row,
+      marketingName: info?.marketingName ?? null,
+      marketingPhone: info?.marketingPhone ?? null,
+      psbOdpNama: psb.psbOdpNama,
+      psbOdpLokasi: psb.psbOdpLokasi,
+      psbOdpLat: psb.psbOdpLat,
+      psbOdpLng: psb.psbOdpLng,
+      psbSn: psb.psbSn,
+    }
   })
 }
 
@@ -665,6 +694,7 @@ export async function GET(request: Request) {
           "temporaryAt",
           "notes",
           "closeBy",
+          "teknisi",
           "problemCategory",
           "resolutionAction",
           (
@@ -717,6 +747,7 @@ export async function GET(request: Request) {
         "temporaryAt",
         "notes",
         "closeBy",
+        "teknisi",
         "problemCategory",
         "resolutionAction",
         (

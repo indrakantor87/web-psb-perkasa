@@ -178,3 +178,89 @@ export async function resolveTroubleTicketMarketing(
 
   return result
 }
+
+export type TroubleTicketPsbDetails = {
+  psbOdpNama: string | null
+  psbOdpLokasi: string | null
+  psbOdpLat: number | null
+  psbOdpLng: number | null
+  psbSn: string | null
+}
+
+/**
+ * Detail teknis (ODP, lokasi ODP, serial number) untuk baris Trouble Ticket,
+ * diambil dari data PSB (`Ticket`) yang sudah di-close teknisi. Pencocokan sama
+ * seperti marketing: nomor WA pelanggan lebih dulu, lalu fallback nama pelanggan.
+ * Baris tanpa kecocokan bernilai null agar UI menampilkan "-".
+ */
+export async function resolveTroubleTicketPsbDetails(
+  rows: Array<{ id: number; waNumber?: unknown; customerName?: unknown }>,
+): Promise<Map<number, TroubleTicketPsbDetails>> {
+  const result = new Map<number, TroubleTicketPsbDetails>()
+  if (rows.length === 0) return result
+
+  const [tickets, odpMaster] = await Promise.all([
+    // Hanya PSB yang sudah dipasang/di-close teknisi. Tiket terbaru menang.
+    prisma.ticket
+      .findMany({
+        where: { status: 'CLOSE' },
+        orderBy: { id: 'desc' },
+        select: {
+          customerName: true,
+          phoneNumber: true,
+          kmz: true,
+          installSn: true,
+          odp: { select: { nama_odp: true, lokasi: true, latitude: true, longitude: true } },
+        },
+      })
+      .catch(() => []),
+    // Master ODP (menu Port ODP) untuk fallback lokasi saat PSB memakai ODP teks bebas.
+    prisma.odp
+      .findMany({ select: { nama_odp: true, lokasi: true, latitude: true, longitude: true } })
+      .catch(() => []),
+  ])
+
+  const odpByName = new Map<string, { lokasi: string | null; latitude: number | null; longitude: number | null }>()
+  for (const odp of odpMaster) {
+    const key = String(odp.nama_odp ?? '').trim().toLowerCase()
+    if (!key || odpByName.has(key)) continue
+    odpByName.set(key, {
+      lokasi: String(odp.lokasi ?? '').trim() || null,
+      latitude: typeof odp.latitude === 'number' ? odp.latitude : null,
+      longitude: typeof odp.longitude === 'number' ? odp.longitude : null,
+    })
+  }
+
+  const byPhone = new Map<string, TroubleTicketPsbDetails>()
+  const byName = new Map<string, TroubleTicketPsbDetails>()
+  for (const ticket of tickets) {
+    const linkedOdp = ticket.odp
+    const odpNama = String(linkedOdp?.nama_odp ?? '').trim() || String(ticket.kmz ?? '').trim() || null
+    // Lokasi ODP: pakai relasi ODP PSB; jika ODP berupa teks bebas, cocokkan ke master ODP.
+    const masterMatch = !linkedOdp && odpNama ? odpByName.get(odpNama.toLowerCase()) : undefined
+    const details: TroubleTicketPsbDetails = {
+      psbOdpNama: odpNama,
+      psbOdpLokasi: String(linkedOdp?.lokasi ?? '').trim() || masterMatch?.lokasi || null,
+      psbOdpLat: typeof linkedOdp?.latitude === 'number' ? linkedOdp.latitude : masterMatch?.latitude ?? null,
+      psbOdpLng: typeof linkedOdp?.longitude === 'number' ? linkedOdp.longitude : masterMatch?.longitude ?? null,
+      psbSn: String(ticket.installSn ?? '').trim() || null,
+    }
+    const phoneKey = normalizePhoneKey(ticket.phoneNumber)
+    if (phoneKey && !byPhone.has(phoneKey)) byPhone.set(phoneKey, details)
+    const nameKey = marketingNameKey(ticket.customerName)
+    if (nameKey && !byName.has(nameKey)) byName.set(nameKey, details)
+  }
+
+  for (const row of rows) {
+    const phoneKey = normalizePhoneKey(row.waNumber)
+    const nameKey = marketingNameKey(row.customerName)
+    const details =
+      (phoneKey ? byPhone.get(phoneKey) : undefined) || (nameKey ? byName.get(nameKey) : undefined) || null
+    result.set(
+      row.id,
+      details ?? { psbOdpNama: null, psbOdpLokasi: null, psbOdpLat: null, psbOdpLng: null, psbSn: null },
+    )
+  }
+
+  return result
+}

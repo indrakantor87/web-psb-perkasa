@@ -43,15 +43,12 @@ type TroubleTicketRow = {
   odpId?: number | null
   portNumber?: number | null
   sn?: string | null
-}
-
-type OdpOption = {
-  id: number
-  nama_odp: string
-  wilayah: string
-  lokasi?: string | null
-  latitude?: number | null
-  longitude?: number | null
+  // Detail teknis hasil resolusi dari data PSB yang di-close teknisi.
+  psbOdpNama?: string | null
+  psbOdpLokasi?: string | null
+  psbOdpLat?: number | null
+  psbOdpLng?: number | null
+  psbSn?: string | null
 }
 
 type TroubleTicketCreatePayload = {
@@ -66,9 +63,6 @@ type TroubleTicketCreatePayload = {
   paket: string
   notes: string
   problemCategory: string
-  odpId?: number | null
-  portNumber?: number | null
-  sn?: string | null
 }
 
 type TroubleTicketEditPayload = {
@@ -82,9 +76,6 @@ type TroubleTicketEditPayload = {
   problemCategory: string
   status: 'OPEN' | 'CLOSE'
   notes: string
-  odpId?: number | null
-  portNumber?: number | null
-  sn?: string | null
 }
 
 const DEFAULT_PROBLEM_CATEGORIES = [
@@ -265,7 +256,7 @@ function formatWaDisplay(value: string) {
   return `+${digits}`
 }
 
-function buildTicketDetailText(row: TroubleTicketRow, odps: Array<{ id: number; nama_odp: string }> = []) {
+function buildTicketDetailText(row: TroubleTicketRow) {
   const ticketId = getDisplayTicketId(row)
   const maps = (row.mapsUrl || '').trim()
   const type = formatTypeLabel(row.type)
@@ -277,6 +268,8 @@ function buildTicketDetailText(row: TroubleTicketRow, odps: Array<{ id: number; 
     : Number(row.closePhotosCount || 0) > 0
   const closeBy = (row.closeBy || '').trim()
   const teknisi = (row.teknisi || '').trim()
+  const odpNama = (row.psbOdpNama || '').trim()
+  const sn = (row.psbSn || '').trim()
 
   const lines = [
     `ID TICKET : ${ticketId}`,
@@ -289,9 +282,8 @@ function buildTicketDetailText(row: TroubleTicketRow, odps: Array<{ id: number; 
     `Type : ${type}`,
     `Paket\t: ${(row.paket || '').trim() || '-'}`,
     `ONT : ${(row.ont || '').trim() || '-'}`,
-    ...(row.odpId ? [`ODP : ${odps.find((o) => o.id === row.odpId)?.nama_odp ?? row.odpId}`] : []),
-    ...(row.portNumber ? [`Port : ${row.portNumber}`] : []),
-    ...(row.sn ? [`SN : ${row.sn}`] : []),
+    ...(odpNama ? [`ODP : ${odpNama}`] : []),
+    ...(sn ? [`SN : ${sn}`] : []),
     `Gangguan : ${(row.problemCategory || '').trim() || '-'}`,
     `Tindakan : ${(row.resolutionAction || '').trim() || '-'}`,
     `Keterangan : ${(row.notes || '').trim() || '-'}`,
@@ -426,23 +418,6 @@ export function TroubleTicketView({
   const [copied, setCopied] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
-  const [odps, setOdps] = useState<OdpOption[]>([])
-
-  const fetchOdps = useCallback(async () => {
-    try {
-      const res = await fetch('/api/odp?all=1')
-      const data = await res.json()
-      if (res.ok) setOdps(data)
-    } catch (e) {
-      console.error('Failed to fetch ODPs', e)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (isCreateOpen || isEditOpen) {
-      fetchOdps()
-    }
-  }, [isCreateOpen, isEditOpen, fetchOdps])
 
   const [form, setForm] = useState<TroubleTicketCreatePayload>({
     category: 'TT',
@@ -456,9 +431,6 @@ export function TroubleTicketView({
     paket: '',
     notes: '',
     problemCategory: '',
-    odpId: null,
-    portNumber: null,
-    sn: '',
   })
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editingCategory, setEditingCategory] = useState<'TT' | 'PV' | 'TJ'>('TT')
@@ -473,9 +445,6 @@ export function TroubleTicketView({
     problemCategory: '',
     status: 'OPEN',
     notes: '',
-    odpId: null,
-    portNumber: null,
-    sn: '',
   })
   const [slaDays, setSlaDays] = useState<Record<string, number>>(DEFAULT_SLA_DAYS)
   const [slaTypes, setSlaTypes] = useState<string[]>(Object.keys(DEFAULT_SLA_DAYS))
@@ -746,10 +715,7 @@ export function TroubleTicketView({
           normalizeTypeKey(prev.type) !== 'JALUR' ||
           prev.ont ||
           prev.paket ||
-          prev.problemCategory ||
-          prev.odpId != null ||
-          prev.portNumber != null ||
-          prev.sn
+          prev.problemCategory
         ) {
           return {
             ...prev,
@@ -757,9 +723,6 @@ export function TroubleTicketView({
             ont: '',
             paket: '',
             problemCategory: '',
-            odpId: null,
-            portNumber: null,
-            sn: '',
           }
         }
         return prev
@@ -822,9 +785,6 @@ export function TroubleTicketView({
         paket: form.paket.trim(),
         notes: form.notes.trim(),
         problemCategory: form.problemCategory.trim(),
-        odpId: form.odpId,
-        portNumber: form.portNumber,
-        sn: form.sn?.trim() || null,
         month,
         year,
       }
@@ -851,9 +811,6 @@ export function TroubleTicketView({
         paket: '',
         notes: '',
         problemCategory: '',
-        odpId: null,
-        portNumber: null,
-        sn: '',
       })
       try {
         const res2 = await fetch(`/api/trouble-ticket-id?month=${month}&year=${year}&category=${category}`)
@@ -896,9 +853,6 @@ export function TroubleTicketView({
       problemCategory: String(row.problemCategory ?? '').trim(),
       status: ((row.status || '').toUpperCase() === 'CLOSE' || row.closedAt) ? 'CLOSE' : 'OPEN',
       notes: row.notes || '',
-      odpId: row.odpId ?? null,
-      portNumber: row.portNumber ?? null,
-      sn: row.sn || '',
     })
     setIsEditOpen(true)
   }
@@ -930,9 +884,6 @@ export function TroubleTicketView({
         notes: editForm.notes.trim(),
         problemCategory: editForm.problemCategory.trim(),
         status: editForm.status,
-        odpId: editForm.odpId,
-        portNumber: editForm.portNumber,
-        sn: editForm.sn?.trim() || null,
       }
       const res = await fetch(`/api/trouble-tickets/${editingId}`, {
         method: 'PUT',
@@ -951,7 +902,7 @@ export function TroubleTicketView({
     }
   }
 
-  const detailText = useMemo(() => (detailRow ? buildTicketDetailText(detailRow, odps) : ''), [detailRow, odps])
+  const detailText = useMemo(() => (detailRow ? buildTicketDetailText(detailRow) : ''), [detailRow])
 
   const handleCopyDetail = async () => {
     if (!detailText) return
@@ -1078,7 +1029,7 @@ export function TroubleTicketView({
     if (!row) return
     const isClosed = (row.status || '').toUpperCase() === 'CLOSE' || !!row.closedAt
     if (!isClosed) return
-    if (typeof row.closeBy !== 'undefined') {
+    if (typeof row.closeBy !== 'undefined' && typeof row.teknisi !== 'undefined') {
       setCloseByMap((prev) => ({ ...prev, [expandedId]: (row.closeBy || '').trim() || null }))
       setTeknisiMap((prev) => ({ ...prev, [expandedId]: (row.teknisi || '').trim() || null }))
       return
@@ -1156,7 +1107,7 @@ export function TroubleTicketView({
 
   const copyRowDetail = async (row: TroubleTicketRow) => {
     try {
-      await navigator.clipboard.writeText(buildTicketDetailText(row, odps))
+      await navigator.clipboard.writeText(buildTicketDetailText(row))
       setCopied(true)
       setTimeout(() => setCopied(false), 1200)
     } catch {
@@ -1879,6 +1830,12 @@ export function TroubleTicketView({
                       <div className="font-semibold break-words">{formatDateTime(r.closedAt || r.temporaryAt)}</div>
                     </div>
                     <div className="col-span-2 min-w-0">
+                      <div className="text-[11px] text-ink-muted">Teknisi</div>
+                      <div className="font-semibold break-words">
+                        {((teknisiMap[r.id] ?? r.teknisi) || '').trim() || '-'}
+                      </div>
+                    </div>
+                    <div className="col-span-2 min-w-0">
                       <div className="text-[11px] text-ink-muted">Tindakan</div>
                       <div className="font-semibold break-words">{(r.resolutionAction || '').trim() || '-'}</div>
                     </div>
@@ -1980,13 +1937,16 @@ export function TroubleTicketView({
                 const wa = normalizeWaNumber(r.waNumber)
                 const marketingWa = normalizeWaNumber(String(r.marketingPhone || ''))
                 const mapsLink = (r.mapsUrl || '').trim()
-                const odpInfo = r.odpId ? odps.find((odp) => odp.id === r.odpId) ?? null : null
-                const odpLocation = String(odpInfo?.lokasi ?? '').trim()
-                const odpMapsHref = odpInfo
-                  ? typeof odpInfo.latitude === 'number' && typeof odpInfo.longitude === 'number'
-                    ? `https://www.google.com/maps?q=${odpInfo.latitude},${odpInfo.longitude}`
-                    : normalizeMapsLink(odpLocation)
-                  : ''
+                // ODP & lokasi ODP diambil dari data PSB yang di-close teknisi.
+                const psbOdpNama = (r.psbOdpNama || '').trim()
+                const psbOdpLokasi = (r.psbOdpLokasi || '').trim()
+                const psbOdpHref =
+                  typeof r.psbOdpLat === 'number' && typeof r.psbOdpLng === 'number'
+                    ? `https://www.google.com/maps?q=${r.psbOdpLat},${r.psbOdpLng}`
+                    : psbOdpLokasi
+                      ? normalizeMapsLink(psbOdpLokasi)
+                      : ''
+                const psbSn = (r.psbSn || '').trim()
                 const isClosed = (r.status || '').toUpperCase() === 'CLOSE' || !!r.closedAt
                 const statusLabel = isClosed ? 'Close' : r.temporaryAt ? 'Temporary' : 'Open'
                 const isRepeatedUser = isRepeatedUserRow(r)
@@ -2136,18 +2096,17 @@ export function TroubleTicketView({
                                   { label: 'ONT', value: (r.ont || '').trim() || '-' },
                                   {
                                     label: 'ODP',
-                                    value: odpInfo?.nama_odp ?? (r.odpId ? String(r.odpId) : '-'),
+                                    value: psbOdpNama || '-',
                                   },
-                                  { label: 'Port ODP', value: r.portNumber == null ? '-' : String(r.portNumber) },
                                   {
                                     label: 'Lokasi ODP',
-                                    value: odpMapsHref ? (
-                                      <a href={odpMapsHref} target="_blank" rel="noreferrer" className="font-medium text-blue-600 hover:underline dark:text-blue-400">
-                                        {odpLocation || 'Buka Lokasi ODP'}
+                                    value: psbOdpHref ? (
+                                      <a href={psbOdpHref} target="_blank" rel="noreferrer" className="font-medium text-blue-600 hover:underline dark:text-blue-400">
+                                        {psbOdpLokasi || 'Buka Lokasi ODP'}
                                       </a>
                                     ) : '-',
                                   },
-                                  { label: 'Serial Number', value: (r.sn || '').trim() || '-' },
+                                  { label: 'Serial Number', value: psbSn || '-' },
                                 ]}
                               />
                             </div>
@@ -2425,41 +2384,6 @@ export function TroubleTicketView({
                     ))}
                   </select>
                 </div>
-                <div className="flex flex-col">
-                  <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Pilih ODP</span>
-                  <select
-                    value={form.odpId || ''}
-                    onChange={(e) => setForm({ ...form, odpId: e.target.value ? Number(e.target.value) : null })}
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  >
-                    <option value="">-- Pilih ODP --</option>
-                    {odps.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.nama_odp} ({o.wilayah})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex flex-col">
-                  <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Port ODP</span>
-                  <input
-                    type="number"
-                    value={form.portNumber || ''}
-                    onChange={(e) => setForm({ ...form, portNumber: e.target.value ? Number(e.target.value) : null })}
-                    placeholder="1-128"
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  />
-                </div>
-                <div className="flex flex-col">
-                  <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">SN (Serial Number)</span>
-                  <input
-                    type="text"
-                    value={form.sn || ''}
-                    onChange={(e) => setForm({ ...form, sn: e.target.value })}
-                    placeholder="ZTEG / FHTT..."
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  />
-                </div>
                 </>
                 )}
               </div>
@@ -2633,45 +2557,6 @@ export function TroubleTicketView({
                     <option value="CLOSE">CLOSE</option>
                   </select>
                 </div>
-                {editingCategory !== 'TJ' && (
-                <>
-                <div className="flex flex-col">
-                  <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Pilih ODP</span>
-                  <select
-                    value={editForm.odpId || ''}
-                    onChange={(e) => setEditForm({ ...editForm, odpId: e.target.value ? Number(e.target.value) : null })}
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  >
-                    <option value="">-- Pilih ODP --</option>
-                    {odps.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.nama_odp} ({o.wilayah})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex flex-col">
-                  <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Port ODP</span>
-                  <input
-                    type="number"
-                    value={editForm.portNumber || ''}
-                    onChange={(e) => setEditForm({ ...editForm, portNumber: e.target.value ? Number(e.target.value) : null })}
-                    placeholder="1-128"
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  />
-                </div>
-                <div className="flex flex-col">
-                  <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">SN (Serial Number)</span>
-                  <input
-                    type="text"
-                    value={editForm.sn || ''}
-                    onChange={(e) => setEditForm({ ...editForm, sn: e.target.value })}
-                    placeholder="ZTEG / FHTT..."
-                    className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-gray-400 focus:outline-none focus:ring-0 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  />
-                </div>
-                </>
-                )}
               </div>
               <div className="flex flex-col">
                 <span className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Keterangan</span>

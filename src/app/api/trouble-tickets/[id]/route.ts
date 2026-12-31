@@ -10,7 +10,12 @@ import {
   normalizeRole,
 } from '@/lib/access'
 import { ensureHrSchemaOnce } from '@/lib/hr-schema'
-import { resolveTroubleTicketMarketing, type TroubleTicketMarketing } from '@/lib/marketing-users'
+import {
+  resolveTroubleTicketMarketing,
+  resolveTroubleTicketPsbDetails,
+  type TroubleTicketMarketing,
+  type TroubleTicketPsbDetails,
+} from '@/lib/marketing-users'
 
 export const runtime = 'nodejs'
 
@@ -186,12 +191,21 @@ export async function GET(
       )[0]
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     // Nama & nomor WA marketing diambil otomatis dari data PSB (bukan kolom isian).
-    const marketing = await resolveTroubleTicketMarketing([
-      { id: row.id, waNumber: row.waNumber, customerName: row.customerName },
-    ]).catch(() => new Map<number, TroubleTicketMarketing>())
+    const matchSource = [{ id: row.id, waNumber: row.waNumber, customerName: row.customerName }]
+    const [marketing, psb] = await Promise.all([
+      resolveTroubleTicketMarketing(matchSource).catch(() => new Map<number, TroubleTicketMarketing>()),
+      resolveTroubleTicketPsbDetails(matchSource).catch(() => new Map<number, TroubleTicketPsbDetails>()),
+    ])
     const marketingInfo = marketing.get(row.id)
     ;(row as Record<string, unknown>).marketingName = marketingInfo?.marketingName ?? null
     ;(row as Record<string, unknown>).marketingPhone = marketingInfo?.marketingPhone ?? null
+    // Detail teknis (ODP, lokasi ODP, serial number) dari data PSB yang di-close teknisi.
+    const psbInfo = psb.get(row.id)
+    ;(row as Record<string, unknown>).psbOdpNama = psbInfo?.psbOdpNama ?? null
+    ;(row as Record<string, unknown>).psbOdpLokasi = psbInfo?.psbOdpLokasi ?? null
+    ;(row as Record<string, unknown>).psbOdpLat = psbInfo?.psbOdpLat ?? null
+    ;(row as Record<string, unknown>).psbOdpLng = psbInfo?.psbOdpLng ?? null
+    ;(row as Record<string, unknown>).psbSn = psbInfo?.psbSn ?? null
     if (!includePhotos) {
       delete (row as Record<string, unknown>).closePhotos
     }
