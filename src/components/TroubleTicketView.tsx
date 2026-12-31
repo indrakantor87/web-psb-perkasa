@@ -786,7 +786,13 @@ export function TroubleTicketView({
     return () => window.removeEventListener('app:refresh', handler)
   }, [fetchRows, router])
 
-  const now = Date.now()
+  // Timer live per menit agar durasi/overdue tiket open ikut berjalan.
+  // Tiket yang sudah Close/Temporary tetap beku karena memakai waktu berhenti.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const summary = summaryRemote
 

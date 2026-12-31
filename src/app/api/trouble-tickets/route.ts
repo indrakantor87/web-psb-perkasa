@@ -616,10 +616,12 @@ export async function GET(request: Request) {
         continue
       }
 
-      open += 1
-
+      // Trouble Open hanya menghitung tiket trouble (TT/JALUR); tiket preventive
+      // dipisahkan ke kartu Preventive Open agar tidak terhitung ganda.
       if (isPreventive) {
         preventiveOpen += 1
+      } else {
+        open += 1
       }
 
       const openedAtMs = row.openedAt ? new Date(row.openedAt).getTime() : Number.NaN
