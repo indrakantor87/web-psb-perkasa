@@ -1,7 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { APP_ROLE_VALUES } from '@/lib/access'
 import { migrateLegacyInstallPhotos } from '@/lib/psb-ticket-photo-store'
-import bcrypt from 'bcryptjs'
 
 type GlobalState = {
   __dbInitPromise?: Promise<void>
@@ -83,23 +82,6 @@ export async function ensureDbOptimizations() {
       try {
         await migrateLegacyInstallPhotos()
       } catch {}
-
-      if (process.env.NODE_ENV !== 'production' && process.env.SEED_DEV_ADMIN === '1') {
-        try {
-          const userCount = await prisma.user.count()
-          if (userCount === 0) {
-            const hashed = await bcrypt.hash('123456', 10)
-            await prisma.user.create({
-              data: {
-                name: 'Admin',
-                username: 'admin',
-                password: hashed,
-                role: 'ADMIN',
-              },
-            })
-          }
-        } catch {}
-      }
     })()
   }
   await g.__dbInitPromise
