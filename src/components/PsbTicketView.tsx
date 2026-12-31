@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { clsx } from 'clsx'
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   MapPin,
   Package,
   Phone,
@@ -89,6 +91,49 @@ function normalizeWaNumber(input: string | null | undefined) {
   return digits
 }
 
+/** Ringkasan tiket PSB terpasang siap-kirim ke WhatsApp. */
+function buildClosedSummary(row: PsbTicketRow) {
+  const odpLabel = row.odp?.nama_odp || (row.odpId ? `#${row.odpId}` : '-')
+  const portLabel = row.portNumber ? ` / port ${row.portNumber}` : ''
+  return [
+    'LAPORAN PSB - TERPASANG',
+    `Nama: ${row.customerName || '-'}`,
+    `No WA: ${row.phoneNumber || '-'}`,
+    `Paket: ${row.package || '-'}`,
+    `Marketing: ${row.marketingName || '-'}`,
+    `ODP: ${odpLabel}${portLabel}`,
+    `SN: ${row.installSn || '-'}`,
+    `Redaman: ${row.installRedaman != null ? `${row.installRedaman} dBm` : '-'}`,
+    `Teknisi: ${row.teknisi || '-'}`,
+    `Terpasang: ${formatDateOnly(row.installedDate)}`,
+    `Catatan: ${(row.installNote || '').trim() || '-'}`,
+  ].join('\n')
+}
+
+/**
+ * Template pesan ke marketing: memberi tahu bahwa data akan dipasang dan
+ * meminta marketing melakukan pengawalan.
+ */
+function buildMarketingNotifyText(row: PsbTicketRow) {
+  const odpLabel = row.odp?.nama_odp || (row.odpId ? `#${row.odpId}` : '-')
+  const portLabel = row.portNumber ? ` / port ${row.portNumber}` : ''
+  const location = (row.locationMap || '').trim()
+  return [
+    '*NOTIFIKASI PEMASANGAN PSB*',
+    '',
+    'Mohon dilakukan PENGAWALAN untuk data pelanggan berikut yang akan dipasang:',
+    '',
+    `Nama: ${row.customerName || '-'}`,
+    `No WA: ${row.phoneNumber || '-'}`,
+    `Paket: ${row.package || '-'}`,
+    `Marketing: ${row.marketingName || '-'}`,
+    `Jadwal: ${formatDateOnly(row.scheduledDate)}`,
+    `ODP: ${odpLabel}${portLabel}`,
+    `Lokasi: ${location || '-'}`,
+    `Catatan: ${(row.description || '').trim() || '-'}`,
+  ].join('\n')
+}
+
 export function PsbTicketView() {
   const [date, setDate] = useState(() => todayJakartaKey())
   const [month, setMonth] = useState(() => todayJakartaKey().slice(0, 7))
@@ -99,6 +144,7 @@ export function PsbTicketView() {
   const [error, setError] = useState('')
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<number | null>(null)
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -153,6 +199,16 @@ export function PsbTicketView() {
     !!row.scheduledDate &&
     row.scheduledDate.slice(0, 10) < todayKey
   const lateCount = rows.filter(isLateRow).length
+
+  const handleCopySummary = async (row: PsbTicketRow) => {
+    try {
+      await navigator.clipboard.writeText(buildClosedSummary(row))
+      setCopiedId(row.id)
+      window.setTimeout(() => setCopiedId((prev) => (prev === row.id ? null : prev)), 1500)
+    } catch {
+      setError('Gagal menyalin ringkasan tiket.')
+    }
+  }
 
   return (
     <div className="space-y-3">
@@ -337,7 +393,7 @@ export function PsbTicketView() {
                       <div className="break-words font-semibold">{r.marketingName || '-'}</div>
                       {marketingWa ? (
                         <a
-                          href={`https://wa.me/${marketingWa}`}
+                          href={`https://wa.me/${marketingWa}?text=${encodeURIComponent(buildMarketingNotifyText(r))}`}
                           target="_blank"
                           rel="noreferrer"
                           className="mt-0.5 inline-block break-words text-xs font-medium text-emerald-300 hover:underline"
@@ -481,6 +537,17 @@ export function PsbTicketView() {
                         </a>
                       )}
                     </div>
+
+                    {isClosed && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopySummary(r)}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-700 bg-emerald-900/40 px-3 py-2.5 text-sm font-semibold text-emerald-200 hover:bg-emerald-900/70"
+                      >
+                        {copiedId === r.id ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        {copiedId === r.id ? 'Tersalin' : 'Salin Ringkasan'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

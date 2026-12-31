@@ -36,6 +36,9 @@ type TroubleTicketRow = {
   closePhotoUrls?: string[] | null
   closePhotosCount?: number | null
   closeBy?: string | null
+  teknisi?: string | null
+  marketingName?: string | null
+  marketingPhone?: string | null
   status: string
   odpId?: number | null
   portNumber?: number | null
@@ -273,12 +276,15 @@ function buildTicketDetailText(row: TroubleTicketRow, odps: Array<{ id: number; 
     ? row.closePhotos.length > 0
     : Number(row.closePhotosCount || 0) > 0
   const closeBy = (row.closeBy || '').trim()
+  const teknisi = (row.teknisi || '').trim()
 
   const lines = [
     `ID TICKET : ${ticketId}`,
     `Nama\t: ${(row.customerName || '').trim() || '-'}`,
     `User\t: ${(row.user || '').trim() || '-'}`,
     `No WA : ${formatWaDisplay(row.waNumber)}`,
+    `Marketing : ${(row.marketingName || '').trim() || '-'}`,
+    `WA Marketing : ${(row.marketingPhone || '').trim() || '-'}`,
     `In Maps\t: ${maps ? `\`${maps}\`` : '-'}`,
     `Type : ${type}`,
     `Paket\t: ${(row.paket || '').trim() || '-'}`,
@@ -292,6 +298,7 @@ function buildTicketDetailText(row: TroubleTicketRow, odps: Array<{ id: number; 
     ...(isClosed ? [`Penanganan : ${penanganan || '-'}`] : []),
     ...(isClosed ? [`View : ${hasPhotos ? 'Ada foto' : '-'}`] : []),
     ...(isClosed ? [`Close By : ${closeBy || '-'}`] : []),
+    ...(isClosed && teknisi ? [`Teknisi : ${teknisi}`] : []),
     `Status : ${status}`,
   ]
 
@@ -415,6 +422,7 @@ export function TroubleTicketView({
   const [isPhotoViewerOpen, setIsPhotoViewerOpen] = useState(false)
   const [closeByMap, setCloseByMap] = useState<Record<number, string | null>>({})
   const [closeByLoadingId, setCloseByLoadingId] = useState<number | null>(null)
+  const [teknisiMap, setTeknisiMap] = useState<Record<number, string | null>>({})
   const [copied, setCopied] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
@@ -998,7 +1006,11 @@ export function TroubleTicketView({
     setDetailRow(row)
     setCopied(false)
     const isClosed = (row.status || '').toUpperCase() === 'CLOSE' || !!row.closedAt
-    const needsFetch = isClosed && (typeof row.closeNotes === 'undefined' || typeof row.closeBy === 'undefined')
+    const needsFetch =
+      isClosed &&
+      (typeof row.closeNotes === 'undefined' ||
+        typeof row.closeBy === 'undefined' ||
+        typeof row.teknisi === 'undefined')
     if (!needsFetch) return
 
     setDetailFetching(true)
@@ -1010,6 +1022,7 @@ export function TroubleTicketView({
       const closePhotos = (data as { closePhotos?: unknown })?.closePhotos
       const closePhotosCount = (data as { closePhotosCount?: unknown })?.closePhotosCount
       const closeBy = (data as { closeBy?: unknown })?.closeBy
+      const teknisi = (data as { teknisi?: unknown })?.teknisi
       setDetailRow((prev) => {
         if (!prev || prev.id !== row.id) return prev
         return {
@@ -1019,6 +1032,7 @@ export function TroubleTicketView({
           closePhotosCount:
             Number.isFinite(Number(closePhotosCount)) ? Math.max(0, Math.trunc(Number(closePhotosCount))) : prev.closePhotosCount,
           closeBy: typeof closeBy === 'string' ? closeBy : closeBy === null ? null : prev.closeBy,
+          teknisi: typeof teknisi === 'string' ? teknisi : teknisi === null ? null : prev.teknisi,
         }
       })
     } finally {
@@ -1060,6 +1074,7 @@ export function TroubleTicketView({
     if (!isClosed) return
     if (typeof row.closeBy !== 'undefined') {
       setCloseByMap((prev) => ({ ...prev, [expandedId]: (row.closeBy || '').trim() || null }))
+      setTeknisiMap((prev) => ({ ...prev, [expandedId]: (row.teknisi || '').trim() || null }))
       return
     }
 
@@ -1068,10 +1083,12 @@ export function TroubleTicketView({
       setCloseByLoadingId(expandedId)
       try {
         const res = await fetch(`/api/trouble-tickets/${expandedId}`, { signal: controller.signal })
-        const data = (await res.json().catch(() => ({}))) as { closeBy?: unknown }
+        const data = (await res.json().catch(() => ({}))) as { closeBy?: unknown; teknisi?: unknown }
         if (!res.ok) return
         const closeBy = typeof data.closeBy === 'string' ? data.closeBy.trim() : ''
+        const teknisi = typeof data.teknisi === 'string' ? data.teknisi.trim() : ''
         setCloseByMap((prev) => ({ ...prev, [expandedId]: closeBy || null }))
+        setTeknisiMap((prev) => ({ ...prev, [expandedId]: teknisi || null }))
       } catch {}
       finally {
         setCloseByLoadingId(null)
@@ -1503,6 +1520,7 @@ export function TroubleTicketView({
               const statusLabel = ((r.status || '').toUpperCase() === 'CLOSE' || r.closedAt) ? 'Close' : 'New'
               const mapsLink = (r.mapsUrl || '').trim()
               const wa = normalizeWaNumber(r.waNumber)
+              const marketingWa = normalizeWaNumber(String(r.marketingPhone || ''))
               const mapsHref = normalizeMapsLink(mapsLink)
               const isClosed = (r.status || '').toUpperCase() === 'CLOSE' || !!r.closedAt
               const typeKey = normalizeTypeKey(r.type)
@@ -1617,6 +1635,24 @@ export function TroubleTicketView({
                           )}
                         </div>
                         <div className="rounded-md bg-gray-900 px-3 py-2">
+                          <div className="text-xs text-gray-400">Marketing</div>
+                          <div className="break-words font-semibold">{(r.marketingName || '').trim() || '-'}</div>
+                          {marketingWa ? (
+                            <a
+                              href={`https://wa.me/${marketingWa}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-0.5 inline-block break-words text-xs font-medium text-emerald-300 hover:underline"
+                            >
+                              WA Marketing: {r.marketingPhone}
+                            </a>
+                          ) : (
+                            <div className="mt-0.5 break-words text-xs text-gray-500">
+                              {(r.marketingName || '').trim() ? 'No WA marketing belum tersedia' : ''}
+                            </div>
+                          )}
+                        </div>
+                        <div className="rounded-md bg-gray-900 px-3 py-2">
                           <div className="text-xs text-gray-400">Jenis Gangguan</div>
                           <div className="whitespace-pre-wrap break-words">{(String(r.problemCategory ?? '').trim() || '-')}</div>
                         </div>
@@ -1702,6 +1738,7 @@ export function TroubleTicketView({
           ) : (
             rows.map((r) => {
               const wa = normalizeWaNumber(r.waNumber)
+              const marketingWa = normalizeWaNumber(String(r.marketingPhone || ''))
               const mapsLink = (r.mapsUrl || '').trim()
               const isClosed = (r.status || '').toUpperCase() === 'CLOSE' || !!r.closedAt
               const code = getDisplayTicketId(r)
@@ -1794,6 +1831,25 @@ export function TroubleTicketView({
                         </a>
                       ) : (
                         <div className="font-semibold break-words">{r.waNumber || '-'}</div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-ink-muted">Marketing</div>
+                      <div className="font-semibold break-words">{(r.marketingName || '').trim() || '-'}</div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-ink-muted">WA Marketing</div>
+                      {marketingWa ? (
+                        <a
+                          href={`https://wa.me/${marketingWa}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline break-words"
+                        >
+                          {r.marketingPhone}
+                        </a>
+                      ) : (
+                        <div className="font-semibold break-words">{String(r.marketingPhone || '').trim() || '-'}</div>
                       )}
                     </div>
                     <div className="col-span-2 min-w-0">
@@ -1916,6 +1972,7 @@ export function TroubleTicketView({
                 const openedAtMs = new Date(r.openedAt).getTime()
                 const durationMs = Number.isFinite(openedAtMs) ? getTicketEndMs(r, now) - openedAtMs : NaN
                 const wa = normalizeWaNumber(r.waNumber)
+                const marketingWa = normalizeWaNumber(String(r.marketingPhone || ''))
                 const mapsLink = (r.mapsUrl || '').trim()
                 const odpInfo = r.odpId ? odps.find((odp) => odp.id === r.odpId) ?? null : null
                 const odpLocation = String(odpInfo?.lokasi ?? '').trim()
@@ -2037,6 +2094,32 @@ export function TroubleTicketView({
                                   {
                                     label: 'Ditutup Oleh',
                                     value: closeByLoadingId === r.id ? 'Memuat...' : (closeByMap[r.id] ?? r.closeBy ?? '-'),
+                                  },
+                                  {
+                                    label: 'Teknisi',
+                                    value:
+                                      closeByLoadingId === r.id
+                                        ? 'Memuat...'
+                                        : ((teknisiMap[r.id] ?? r.teknisi) || '').trim() || '-',
+                                  },
+                                  {
+                                    label: 'Marketing',
+                                    value: (r.marketingName || '').trim() || '-',
+                                  },
+                                  {
+                                    label: 'WA Marketing',
+                                    value: marketingWa ? (
+                                      <a
+                                        href={`https://wa.me/${marketingWa}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                                      >
+                                        {r.marketingPhone}
+                                      </a>
+                                    ) : (
+                                      '-'
+                                    ),
                                   },
                                 ]}
                               />

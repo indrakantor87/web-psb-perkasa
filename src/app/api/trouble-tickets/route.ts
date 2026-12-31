@@ -13,8 +13,34 @@ import {
 } from '@/lib/access'
 import { sendPushToAllDevices } from '@/lib/push'
 import { jakartaMonthRange } from '@/lib/jakarta-time'
+import { ensureHrSchemaOnce } from '@/lib/hr-schema'
+import { resolveTroubleTicketMarketing, type TroubleTicketMarketing } from '@/lib/marketing-users'
 
 export const runtime = 'nodejs'
+
+/**
+ * Tambahkan nama & nomor WA marketing (otomatis dari data PSB) ke setiap baris
+ * Trouble Ticket. Baris tanpa kecocokan bernilai null agar UI menampilkan "-".
+ */
+async function withTroubleMarketing(
+  rows: Array<Record<string, unknown>>,
+): Promise<Array<Record<string, unknown> & TroubleTicketMarketing>> {
+  if (rows.length === 0) {
+    return rows.map((row) => ({ ...row, marketingName: null, marketingPhone: null }))
+  }
+  const source = rows.map((row) => ({
+    id: Number(row.id),
+    waNumber: row.waNumber,
+    customerName: row.customerName,
+  }))
+  const map = await resolveTroubleTicketMarketing(source).catch(
+    () => new Map<number, TroubleTicketMarketing>(),
+  )
+  return rows.map((row) => {
+    const info = map.get(Number(row.id))
+    return { ...row, marketingName: info?.marketingName ?? null, marketingPhone: info?.marketingPhone ?? null }
+  })
+}
 
 let ensuredPromise: Promise<void> | null = null
 let ensuredSlaPromise: Promise<void> | null = null
@@ -95,6 +121,7 @@ async function ensureTroubleTicketTable() {
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeNotes" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closePhotos" TEXT[];`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeBy" TEXT;`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "teknisi" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "problemCategory" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionAction" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionActions" TEXT[];`)
@@ -354,6 +381,8 @@ export async function GET(request: Request) {
     await ensureTemporaryColumnOnce()
     await ensurePhotoTableOnce()
     await ensureSlaTableOnce()
+    // Pastikan kolom Employee.phone (sumber nomor WA marketing) sudah ada.
+    await ensureHrSchemaOnce().catch(() => {})
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e)
     return NextResponse.json({ error: msg || 'DB init failed' }, { status: 500 })
@@ -647,9 +676,10 @@ export async function GET(request: Request) {
         LIMIT ${pageSize};
       `
 
-      const rows = await prisma.$queryRawUnsafe<unknown[]>(sql, ...params)
+      const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(sql, ...params)
+      const items = await withTroubleMarketing(rows)
       return NextResponse.json(
-        { items: rows, total: rows.length, page: 1, limit: pageSize, summary, repeatedKeys },
+        { items, total: items.length, page: 1, limit: pageSize, summary, repeatedKeys },
         { headers: { 'Cache-Control': 'no-store' } }
       )
     }
@@ -701,11 +731,12 @@ export async function GET(request: Request) {
 
     const raw = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(sqlPaged, ...params)
     const total = raw[0]?.totalCount ? Math.trunc(Number(raw[0]?.totalCount)) : 0
-    const items = raw.map((r) => {
+    const baseItems = raw.map((r) => {
       const { totalCount, ...rest } = r
       void totalCount
       return rest
     })
+    const items = await withTroubleMarketing(baseItems)
 
     return NextResponse.json(
       { items, total, page, limit: pageSize, summary, repeatedKeys },

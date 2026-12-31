@@ -37,16 +37,38 @@ test('parseLatitude dan parseLongitude memvalidasi batas koordinat', () => {
   assert.equal(parseLongitude(null), null)
 })
 
-test('validateCloseMeasurements menolak bila salah satu wajib kosong', () => {
+test('validateCloseMeasurements menolak redaman yang tidak valid', () => {
   assert.deepEqual(validateCloseMeasurements({ redaman: '', closeLat: '-6.2', closeLng: '106.8' }), {
     ok: false,
     error: 'Redaman optik wajib diisi (-40 s/d 0 dBm)',
   })
+  assert.deepEqual(validateCloseMeasurements({ redaman: '5' }), {
+    ok: false,
+    error: 'Redaman optik wajib diisi (-40 s/d 0 dBm)',
+  })
+})
+
+test('validateCloseMeasurements menerima titik lokasi kosong sebagai null (GPS opsional)', () => {
   assert.deepEqual(validateCloseMeasurements({ redaman: '-20', closeLat: '', closeLng: '106.8' }), {
+    ok: true,
+    value: { redaman: -20, closeLat: null, closeLng: 106.8 },
+  })
+  assert.deepEqual(validateCloseMeasurements({ redaman: '-20', closeLat: '-6.2', closeLng: '' }), {
+    ok: true,
+    value: { redaman: -20, closeLat: -6.2, closeLng: null },
+  })
+  assert.deepEqual(validateCloseMeasurements({ redaman: '-20' }), {
+    ok: true,
+    value: { redaman: -20, closeLat: null, closeLng: null },
+  })
+})
+
+test('validateCloseMeasurements menolak titik lokasi yang terisi namun tidak valid', () => {
+  assert.deepEqual(validateCloseMeasurements({ redaman: '-20', closeLat: 'x', closeLng: '106.8' }), {
     ok: false,
     error: 'Titik lokasi (latitude) tidak valid',
   })
-  assert.deepEqual(validateCloseMeasurements({ redaman: '-20', closeLat: '-6.2', closeLng: '' }), {
+  assert.deepEqual(validateCloseMeasurements({ redaman: '-20', closeLat: '-6.2', closeLng: 'x' }), {
     ok: false,
     error: 'Titik lokasi (longitude) tidak valid',
   })

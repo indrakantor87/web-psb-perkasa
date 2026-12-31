@@ -9,6 +9,8 @@ import {
   isSalesSupervisor,
   normalizeRole,
 } from '@/lib/access'
+import { ensureHrSchemaOnce } from '@/lib/hr-schema'
+import { resolveTroubleTicketMarketing, type TroubleTicketMarketing } from '@/lib/marketing-users'
 
 export const runtime = 'nodejs'
 
@@ -49,6 +51,7 @@ async function ensureTroubleTicketTable() {
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeNotes" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closePhotos" TEXT[];`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeBy" TEXT;`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "teknisi" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "problemCategory" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionAction" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionActions" TEXT[];`)
@@ -94,6 +97,7 @@ export async function GET(
 
   await ensureTroubleTicketTableOnce().catch(() => {})
   await ensurePhotoTableOnce().catch(() => {})
+  await ensureHrSchemaOnce().catch(() => {})
 
   const { id } = await params
   const ticketId = toInt(id)
@@ -116,8 +120,8 @@ export async function GET(
       COALESCE((SELECT COUNT(*) FROM "TroubleTicketPhoto" p WHERE p."ticketId" = "TroubleTicket"."id"), 0)
       + COALESCE(array_length("closePhotos",1), 0)
     )::int AS "closePhotosCount"`
-    const sql = `SELECT "id","ticketCode","ticketPrefix","ticketNumber","category","customerName","user","waNumber","mapsUrl","type","ont","paket","notes","problemCategory","resolutionAction","resolutionActions","closeNotes",${selectPhotos}${countExpr},"closeBy","status","openedAt","closedAt","temporaryAt" FROM "TroubleTicket" WHERE "id" = $1 AND ($2::int IS NULL OR "createdById" = $2) LIMIT 1;`
-    const sqlFallback = `SELECT "id","ticketCode","ticketPrefix","ticketNumber","category","customerName","user","waNumber","mapsUrl","type","ont","paket","notes","problemCategory","resolutionAction","resolutionActions","closeNotes",${selectPhotos}${countExpr},"closeBy","status","openedAt","closedAt","temporaryAt"
+    const sql = `SELECT "id","ticketCode","ticketPrefix","ticketNumber","category","customerName","user","waNumber","mapsUrl","type","ont","paket","notes","problemCategory","resolutionAction","resolutionActions","closeNotes",${selectPhotos}${countExpr},"closeBy","teknisi","status","openedAt","closedAt","temporaryAt" FROM "TroubleTicket" WHERE "id" = $1 AND ($2::int IS NULL OR "createdById" = $2) LIMIT 1;`
+    const sqlFallback = `SELECT "id","ticketCode","ticketPrefix","ticketNumber","category","customerName","user","waNumber","mapsUrl","type","ont","paket","notes","problemCategory","resolutionAction","resolutionActions","closeNotes",${selectPhotos}${countExpr},"closeBy","teknisi","status","openedAt","closedAt","temporaryAt"
            FROM "TroubleTicket"
            WHERE "ticketNumber" = $1
              AND ($2::int IS NULL OR "createdById" = $2)
@@ -181,6 +185,13 @@ export async function GET(
         )
       )[0]
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    // Nama & nomor WA marketing diambil otomatis dari data PSB (bukan kolom isian).
+    const marketing = await resolveTroubleTicketMarketing([
+      { id: row.id, waNumber: row.waNumber, customerName: row.customerName },
+    ]).catch(() => new Map<number, TroubleTicketMarketing>())
+    const marketingInfo = marketing.get(row.id)
+    ;(row as Record<string, unknown>).marketingName = marketingInfo?.marketingName ?? null
+    ;(row as Record<string, unknown>).marketingPhone = marketingInfo?.marketingPhone ?? null
     if (!includePhotos) {
       delete (row as Record<string, unknown>).closePhotos
     }

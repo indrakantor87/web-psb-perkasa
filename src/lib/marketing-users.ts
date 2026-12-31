@@ -119,3 +119,62 @@ export function toDashboardMarketingLabel(value: unknown, nameMap: Map<string, s
   if (!normalized) return EMPTY_MARKETING_LABEL
   return nameMap.get(marketingNameKey(normalized)) ?? normalized
 }
+
+export type TroubleTicketMarketing = {
+  marketingName: string | null
+  marketingPhone: string | null
+}
+
+/** Normalisasi nomor telepon menjadi digit berawalan 62 (untuk pencocokan lintas modul). */
+function normalizePhoneKey(value: unknown) {
+  const digits = String(value ?? '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('62')) return digits
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`
+  return digits
+}
+
+/**
+ * Resolusi nama & nomor WA marketing untuk baris Trouble Ticket dengan
+ * mencocokkan ke data PSB (`Ticket`): cocokkan nomor WA pelanggan lebih dulu,
+ * lalu fallback ke nama pelanggan. Nomor WA marketing diambil dari data HR
+ * (`Employee.phone`). Baris tanpa kecocokan bernilai null agar UI menampilkan "-".
+ */
+export async function resolveTroubleTicketMarketing(
+  rows: Array<{ id: number; waNumber?: unknown; customerName?: unknown }>,
+): Promise<Map<number, TroubleTicketMarketing>> {
+  const result = new Map<number, TroubleTicketMarketing>()
+  if (rows.length === 0) return result
+
+  const tickets = await prisma.ticket
+    .findMany({
+      where: { marketingName: { not: '' } },
+      select: { customerName: true, phoneNumber: true, marketingName: true },
+    })
+    .catch(() => [])
+
+  const byPhone = new Map<string, string>()
+  const byName = new Map<string, string>()
+  for (const ticket of tickets) {
+    const marketingName = toDisplayMarketingName(ticket.marketingName)
+    if (!marketingName) continue
+    const phoneKey = normalizePhoneKey(ticket.phoneNumber)
+    if (phoneKey && !byPhone.has(phoneKey)) byPhone.set(phoneKey, marketingName)
+    const nameKey = marketingNameKey(ticket.customerName)
+    if (nameKey && !byName.has(nameKey)) byName.set(nameKey, marketingName)
+  }
+
+  const waMap = await getMarketingWhatsappMap().catch(() => new Map<string, string>())
+
+  for (const row of rows) {
+    const phoneKey = normalizePhoneKey(row.waNumber)
+    const nameKey = marketingNameKey(row.customerName)
+    const marketingName = (phoneKey ? byPhone.get(phoneKey) : undefined) || (nameKey ? byName.get(nameKey) : undefined) || null
+    result.set(row.id, {
+      marketingName,
+      marketingPhone: marketingName ? waMap.get(marketingNameKey(marketingName)) ?? null : null,
+    })
+  }
+
+  return result
+}

@@ -3,8 +3,10 @@ export const REDAMAN_MAX_DBM = 0
 
 export type CloseMeasurements = {
   redaman: number
-  closeLat: number
-  closeLng: number
+  // Titik lokasi GPS kini opsional (dihapus dari form close). Tetap didukung
+  // bila dikirim klien lama, namun disimpan sebagai null demi kompatibilitas skema.
+  closeLat: number | null
+  closeLng: number | null
 }
 
 export type CloseMeasurementsResult =
@@ -43,21 +45,33 @@ export function parseLongitude(value: unknown): number | null {
   return n
 }
 
+function isBlank(value: unknown) {
+  if (value === null || value === undefined) return true
+  return typeof value === 'string' && value.trim() === ''
+}
+
 export function validateCloseMeasurements(input: {
   redaman: unknown
-  closeLat: unknown
-  closeLng: unknown
+  closeLat?: unknown
+  closeLng?: unknown
 }): CloseMeasurementsResult {
   const redaman = parseRedamanDbm(input.redaman)
   if (redaman === null) {
     return { ok: false, error: `Redaman optik wajib diisi (${REDAMAN_MIN_DBM} s/d ${REDAMAN_MAX_DBM} dBm)` }
   }
 
-  const closeLat = parseLatitude(input.closeLat)
-  if (closeLat === null) return { ok: false, error: 'Titik lokasi (latitude) tidak valid' }
+  // Titik lokasi GPS opsional: kosong/absen diterima sebagai null.
+  let closeLat: number | null = null
+  if (!isBlank(input.closeLat)) {
+    closeLat = parseLatitude(input.closeLat)
+    if (closeLat === null) return { ok: false, error: 'Titik lokasi (latitude) tidak valid' }
+  }
 
-  const closeLng = parseLongitude(input.closeLng)
-  if (closeLng === null) return { ok: false, error: 'Titik lokasi (longitude) tidak valid' }
+  let closeLng: number | null = null
+  if (!isBlank(input.closeLng)) {
+    closeLng = parseLongitude(input.closeLng)
+    if (closeLng === null) return { ok: false, error: 'Titik lokasi (longitude) tidak valid' }
+  }
 
   return { ok: true, value: { redaman, closeLat, closeLng } }
 }

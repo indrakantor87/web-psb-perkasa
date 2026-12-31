@@ -47,6 +47,7 @@ async function ensureTroubleTicketTable() {
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeNotes" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closePhotos" TEXT[];`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "closeBy" TEXT;`)
+  await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "teknisi" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "problemCategory" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionAction" TEXT;`)
   await prisma.$executeRawUnsafe(`ALTER TABLE "TroubleTicket" ADD COLUMN IF NOT EXISTS "resolutionActions" TEXT[];`)
@@ -142,6 +143,20 @@ export async function POST(
 
     const formData = await request.formData()
     const closeNotes = String(formData.get('closeNotes') ?? '').trim()
+    // Nama teknisi yang menangani (wajib 1, opsional 1). Dinormalisasi: rapikan
+    // spasi ganda + buang duplikat (tanpa peduli besar-kecil huruf) agar rekap
+    // kinerja global per nama teknisi tidak terpecah.
+    const seenTeknisi = new Set<string>()
+    const teknisiNames: string[] = []
+    for (const raw of formData.getAll('teknisiNames')) {
+      const name = String(raw ?? '').replace(/\s+/g, ' ').trim()
+      if (!name) continue
+      const key = name.toLowerCase()
+      if (seenTeknisi.has(key)) continue
+      seenTeknisi.add(key)
+      teknisiNames.push(name)
+      if (teknisiNames.length === 2) break
+    }
     const rawActions = formData.getAll('resolutionActions')
     const resolutionActions = rawActions
       .map((x) => String(x ?? '').trim())
@@ -158,6 +173,7 @@ export async function POST(
     })
     const normalized = normalizePhotos(files)
     if (resolutionActions.length === 0) return NextResponse.json({ error: 'Tindakan wajib dipilih minimal 1' }, { status: 400 })
+    if (teknisiNames.length === 0) return NextResponse.json({ error: 'Nama teknisi wajib diisi minimal 1' }, { status: 400 })
     if (!closeNotes) return NextResponse.json({ error: 'Penanganan wajib diisi' }, { status: 400 })
     if (normalized.length === 0) return NextResponse.json({ error: 'Upload minimal 1 foto penanganan' }, { status: 400 })
     const measurements = validateCloseMeasurements({
@@ -182,6 +198,7 @@ export async function POST(
            "redaman" = $7,
            "closeLat" = $8,
            "closeLng" = $9,
+           "teknisi" = $10,
            "updatedAt" = NOW()
        WHERE "id" = $1
          AND ($6::int IS NULL OR "createdById" = $6)
@@ -194,7 +211,8 @@ export async function POST(
       isMarketing ? session.user.id : null,
       measurements.value.redaman,
       measurements.value.closeLat,
-      measurements.value.closeLng
+      measurements.value.closeLng,
+      teknisiNames.join(', ')
     )
     if (!rows[0]) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     return NextResponse.json({ ok: true })

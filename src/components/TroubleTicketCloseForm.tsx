@@ -7,8 +7,6 @@ import NextImage from 'next/image'
 import {
   REDAMAN_MAX_DBM,
   REDAMAN_MIN_DBM,
-  parseLatitude,
-  parseLongitude,
   parseRedamanDbm,
 } from '@/lib/trouble-ticket-close-validation'
 
@@ -23,6 +21,7 @@ type TroubleTicketDetail = {
   problemCategory?: string | null
   resolutionAction?: string | null
   resolutionActions?: string[] | null
+  teknisi?: string | null
   status: string
 }
 
@@ -134,15 +133,13 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
   const [error, setError] = useState('')
   const [ticket, setTicket] = useState<TroubleTicketDetail | null>(null)
   const [closeNotes, setCloseNotes] = useState('')
+  const [teknisiNames, setTeknisiNames] = useState<string[]>(['', ''])
+  const [teknisiOptions, setTeknisiOptions] = useState<string[]>([])
   const [resolutionActions, setResolutionActions] = useState<string[]>([])
   const [resolutionOptions, setResolutionOptions] = useState<string[]>([...DEFAULT_RESOLUTION_ACTIONS])
   const [actionQuery, setActionQuery] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [redamanInput, setRedamanInput] = useState('')
-  const [lat, setLat] = useState('')
-  const [lng, setLng] = useState('')
-  const [geoStatus, setGeoStatus] = useState<'idle' | 'loading' | 'granted' | 'denied' | 'error' | 'unsupported'>('idle')
-  const [geoError, setGeoError] = useState('')
 
   const filePreviews = useMemo(
     () =>
@@ -208,6 +205,23 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
     return () => controller.abort()
   }, [])
 
+  // Saran nama teknisi (datalist) agar penulisan nama konsisten untuk rekap kinerja.
+  useEffect(() => {
+    const controller = new AbortController()
+    ;(async () => {
+      try {
+        const res = await fetch('/api/trouble-tickets/technician-names', {
+          signal: controller.signal,
+        })
+        const data = (await res.json().catch(() => ({}))) as { names?: string[] }
+        if (res.ok && Array.isArray(data.names)) setTeknisiOptions(data.names)
+      } catch (e: unknown) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+      }
+    })()
+    return () => controller.abort()
+  }, [])
+
   const wa = useMemo(() => (ticket ? normalizeWaNumber(ticket.waNumber) : ''), [ticket])
   const filteredResolutionOptions = useMemo(() => {
     const q = actionQuery.trim().toLowerCase()
@@ -257,56 +271,24 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
     setFiles((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  const captureLocation = async () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoStatus('unsupported')
-      setGeoError('Perangkat ini tidak mendukung GPS. Close ticket memerlukan titik lokasi.')
-      return
-    }
-
-    let native = false
-    try {
-      const { Capacitor } = await import('@capacitor/core')
-      native = Capacitor.isNativePlatform()
-    } catch {
-      native = false
-    }
-
-    const deniedMessage = native
-      ? 'Akses lokasi diblokir. Buka Pengaturan Android → Aplikasi → PSB PERKASA → Izin → Lokasi → Izinkan, lalu coba lagi.'
-      : 'Akses lokasi diblokir. Aktifkan izin lokasi untuk situs ini di browser, lalu coba lagi.'
-    const failedMessage = native
-      ? 'Gagal mengambil lokasi. Pastikan GPS aktif dan izin lokasi aplikasi diizinkan, lalu coba lagi.'
-      : 'Gagal mengambil lokasi. Aktifkan GPS dan izin lokasi pada browser, lalu coba lagi.'
-
-    setGeoStatus('loading')
-    setGeoError('')
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLat(String(position.coords.latitude))
-        setLng(String(position.coords.longitude))
-        setGeoStatus('granted')
-      },
-      (err) => {
-        const denied = err.code === err.PERMISSION_DENIED
-        setGeoStatus(denied ? 'denied' : 'error')
-        setGeoError(denied ? deniedMessage : failedMessage)
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    )
-  }
-
   const redamanValue = parseRedamanDbm(redamanInput)
-  const latValue = parseLatitude(lat)
-  const lngValue = parseLongitude(lng)
   const hasRedaman = redamanValue !== null
-  const hasLocation = latValue !== null && lngValue !== null
+  // Nama teknisi: minimal 1 wajib terisi (maks 2).
+  const filledTeknisiNames = teknisiNames.map((n) => n.trim()).filter((n) => n.length > 0)
+  const hasTeknisi = filledTeknisiNames.length > 0
+
+  const setTeknisiAt = (idx: number, value: string) =>
+    setTeknisiNames((prev) => prev.map((v, i) => (i === idx ? value : v)))
 
   const handleSubmit = async () => {
     if (saving) return
     const pickedActions = resolutionActions.map((x) => String(x ?? '').trim()).filter(Boolean)
     if (pickedActions.length === 0) {
       setError('Tindakan wajib dipilih minimal 1')
+      return
+    }
+    if (!hasTeknisi) {
+      setError('Nama teknisi wajib diisi minimal 1')
       return
     }
     if (!closeNotes.trim()) {
@@ -321,20 +303,15 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
       setError(`Redaman optik wajib diisi (${REDAMAN_MIN_DBM} s/d ${REDAMAN_MAX_DBM} dBm)`)
       return
     }
-    if (!hasLocation) {
-      setError('Titik lokasi wajib diambil terlebih dahulu')
-      return
-    }
     setSaving(true)
     setError('')
     try {
       const formData = new FormData()
       formData.set('closeNotes', closeNotes.trim())
+      filledTeknisiNames.forEach((n) => formData.append('teknisiNames', n))
       pickedActions.forEach((a) => formData.append('resolutionActions', a))
       files.forEach((f) => formData.append('photos', f))
       formData.set('redaman', String(redamanValue))
-      formData.set('closeLat', String(latValue))
-      formData.set('closeLng', String(lngValue))
 
       const res = await fetch(`/api/trouble-tickets/${ticketId}/close`, {
         method: 'POST',
@@ -457,6 +434,37 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
         </div>
 
         <div className="space-y-2">
+          <div className="text-sm font-semibold">Teknisi Pengerjaan</div>
+          {[0, 1].map((idx) => (
+            <div key={idx} className="space-y-1">
+              <div className="text-xs text-gray-400">
+                Teknisi {idx + 1} {idx === 0 ? '(wajib)' : '(opsional)'}
+              </div>
+              <input
+                type="text"
+                list="trouble-teknisi-name-options"
+                value={teknisiNames[idx]}
+                onChange={(e) => setTeknisiAt(idx, e.target.value)}
+                disabled={saving}
+                placeholder={
+                  idx === 0 ? 'Nama teknisi yang menangani' : 'Nama teknisi tambahan (opsional)'
+                }
+                className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none"
+              />
+            </div>
+          ))}
+          <datalist id="trouble-teknisi-name-options">
+            {teknisiOptions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <div className="text-[11px] text-gray-400">
+            Wajib diisi minimal 1 nama teknisi (maks 2). Pilih dari saran atau ketik nama baru (mis.
+            teknisi training/PKL). Nama ini dipakai untuk rekap kinerja teknisi.
+          </div>
+        </div>
+
+        <div className="space-y-2">
           <div className="text-sm font-semibold">Penanganan</div>
           <textarea
             value={closeNotes}
@@ -466,45 +474,22 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="space-y-1">
-            <div className="text-sm font-semibold">Redaman Optik (dBm)</div>
-            <input
-              type="number"
-              step="0.1"
-              min={REDAMAN_MIN_DBM}
-              max={REDAMAN_MAX_DBM}
-              inputMode="decimal"
-              value={redamanInput}
-              onChange={(e) => setRedamanInput(e.target.value)}
-              disabled={saving}
-              placeholder="-20.0"
-              className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none focus:ring-0"
-            />
-            <div className="text-[11px] text-gray-400">
-              Wajib. Rentang {REDAMAN_MIN_DBM} s/d {REDAMAN_MAX_DBM} dBm.
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <div className="text-sm font-semibold">Titik Lokasi (GPS)</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={captureLocation}
-                disabled={saving || geoStatus === 'loading'}
-                className="rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-sm font-semibold text-gray-100 hover:bg-gray-700 disabled:opacity-50"
-              >
-                {geoStatus === 'loading' ? 'Mengambil lokasi...' : hasLocation ? 'Ambil Ulang Lokasi' : 'Ambil Titik Lokasi'}
-              </button>
-              {hasLocation && (
-                <span className="text-xs font-semibold text-green-300">
-                  {latValue}, {lngValue}
-                </span>
-              )}
-            </div>
-            <div className="text-[11px] text-gray-400">Wajib. Tiket tidak dapat ditutup tanpa titik lokasi.</div>
-            {geoError && <div className="text-[11px] text-red-300">{geoError}</div>}
+        <div className="space-y-1">
+          <div className="text-sm font-semibold">Redaman Optik (dBm)</div>
+          <input
+            type="number"
+            step="0.1"
+            min={REDAMAN_MIN_DBM}
+            max={REDAMAN_MAX_DBM}
+            inputMode="decimal"
+            value={redamanInput}
+            onChange={(e) => setRedamanInput(e.target.value)}
+            disabled={saving}
+            placeholder="-20.0"
+            className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white focus:border-gray-500 focus:outline-none focus:ring-0"
+          />
+          <div className="text-[11px] text-gray-400">
+            Wajib. Rentang {REDAMAN_MIN_DBM} s/d {REDAMAN_MAX_DBM} dBm.
           </div>
         </div>
 
@@ -562,7 +547,7 @@ export function TroubleTicketCloseForm({ ticketId }: { ticketId: number }) {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={saving || !hasRedaman || !hasLocation}
+            disabled={saving || !hasRedaman}
             className={clsx(
               'rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50',
               saving ? 'bg-gray-500' : 'bg-green-600 hover:bg-green-700'
