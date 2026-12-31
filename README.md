@@ -37,9 +37,13 @@ Sistem Manajemen Pemasangan Baru (PSB) untuk PERKASA NETWORKS.
 
 4. Buka [http://localhost:3000](http://localhost:3000)
 
-## Akun Demo (Password: 123456)
+## Akun Awal (Seed)
 
-- **Admin**: `admin`
-- **CS**: `cs`
-- **NOC**: `noc`
-- **Marketing**: `marketing`
+Pembuatan akun awal memakai password dari environment variable `SEED_PASSWORD` (tidak ada password default):
+
+```bash
+SEED_PASSWORD="<password-kuat>" npx tsx prisma/seed.ts
+```
+
+- Akun yang dibuat: `admin`, `cs`, `noc`, `marketing`, `teknisi`.
+- Jika `SEED_PASSWORD` tidak di-set, seed hanya membuat data paket dan melewati pembuatan akun user.
