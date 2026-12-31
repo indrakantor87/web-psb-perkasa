@@ -21,6 +21,7 @@ export type AppMenuKey =
   | 'sales-report'
   | 'noc-report'
   | 'manager-reports'
+  | 'annual-plan'
   | 'inventory'
   | 'hr'
   | 'settings'
@@ -301,6 +302,8 @@ export function getMenuHref(menu: Exclude<AppMenuKey, 'dashboard' | 'settings'>,
       return '/noc-daily-report'
     case 'manager-reports':
       return '/manager-reports'
+    case 'annual-plan':
+      return '/annual-plan'
     case 'inventory':
       return '/inventory'
     case 'hr':
@@ -457,6 +460,8 @@ function getAccessibleMenus(
     // Creator, Penjualan) hanya lewat satu menu khusus ini.
     for (const reportMenu of REPORT_MENU_KEYS) menus.add(reportMenu)
     menus.add('manager-reports')
+    // Menu Rencana Tahunan (plan & monitoring) khusus Manager Pemasaran & Pelayanan.
+    menus.add('annual-plan')
     menus.add('checkpoint')
     menus.add('prospects')
   }
@@ -506,6 +511,9 @@ export function canShowMenuInNavigation(
       return !isReportsManager && isSalesSupervisor(roleUpper, position, subdivision, division)
     case 'manager-reports':
       // Menu laporan gabungan khusus Manager Pemasaran & Pelayanan.
+      return isReportsManager
+    case 'annual-plan':
+      // Menu Rencana Tahunan hanya untuk Manager Pemasaran & Pelayanan.
       return isReportsManager
     default:
       return canAccessMenu(role, menu, position, subdivision, division)
@@ -657,6 +665,9 @@ export function canMutateMenu(
       return roleUpper === 'MARKETING'
     case 'noc-report':
       return roleUpper === 'NOC'
+    case 'annual-plan':
+      // Manager Pemasaran & Pelayanan mengelola (buat/ubah) rencana tahunan.
+      return isMarketingServiceManager(roleUpper, position, division)
     case 'inventory':
       return isGaInventory(roleUpper, subdivision)
     case 'hr':

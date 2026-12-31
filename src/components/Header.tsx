@@ -164,6 +164,7 @@ export function Header({ user }: { user: SessionUser }) {
         ...(canShowMenuInNavigation(user?.role, 'sales-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/sales-daily-report', label: 'Laporan Penjualan', icon: FileText }] : []),
         ...(canShowMenuInNavigation(user?.role, 'noc-report', user?.position, user?.subdivision, user?.division) ? [{ href: '/noc-daily-report', label: 'Laporan NOC', icon: FileText }] : []),
         ...(canShowMenuInNavigation(user?.role, 'manager-reports', user?.position, user?.subdivision, user?.division) ? [{ href: getMenuHref('manager-reports', roleDivision), label: 'Laporan', icon: FileText }] : []),
+        ...(canShowMenuInNavigation(user?.role, 'annual-plan', user?.position, user?.subdivision, user?.division) ? [{ href: getMenuHref('annual-plan', roleDivision), label: 'Rencana Tahunan', icon: Target }] : []),
         ...(canAccessMenu(user?.role, 'isolir')
           ? [{ href: isAdmin || isDeveloper ? '/isolir?division=ALL' : getMenuHref('isolir', roleDivision), label: 'Isolir', icon: Ban }]
           : []),
