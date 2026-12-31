@@ -67,10 +67,10 @@ export function Header({ user }: { user: SessionUser }) {
   // HR: menu Absensi tetap di navigasi operasional (bagian dari operasional HR).
   const isHr = roleUpper === 'HR'
   const isTechnician = isTechnicianRole(roleUpper)
-  // Badge jumlah pada menu: Teknisi (Ticket PSB belum terpasang hari ini)
-  // dan CS/Admin CS (PSB menunggu didistribusikan).
+  // Badge jumlah pada menu: Teknisi (Ticket PSB belum terpasang hari ini) dan
+  // menu Ticketing (data PSB / Trouble Ticket / Dismantle berstatus OPEN).
   const canDispatchPsb = canDispatchPsbTickets(user?.role, user?.position, user?.subdivision, user?.division)
-  const listBadgeKind: PsbBadgeKind | undefined = !isTechnician && canDispatchPsb ? 'cs-unassigned' : undefined
+  const listBadgeKind: PsbBadgeKind | undefined = !isTechnician && canDispatchPsb ? 'psb-open' : undefined
   const psbTicketBadgeKind: PsbBadgeKind | undefined = isTechnician ? 'technician-today' : undefined
   const roleDivision = getDivisionFromRole(user?.role)
   const divisionLabel = formatDivisionLabel(user?.division)
@@ -168,10 +168,10 @@ export function Header({ user }: { user: SessionUser }) {
         ...(canAccessMenu(user?.role, 'isolir')
           ? [{ href: isAdmin || isDeveloper ? '/isolir?division=ALL' : getMenuHref('isolir', roleDivision), label: 'Isolir', icon: Ban }]
           : []),
-        ...(canAccessMenu(user?.role, 'dismantle') ? [{ href: getMenuHref('dismantle', roleDivision), label: 'Dismantle', icon: Wrench }] : []),
+        ...(canAccessMenu(user?.role, 'dismantle') ? [{ href: getMenuHref('dismantle', roleDivision), label: 'Dismantle', icon: Wrench, badgeKind: 'dismantle-open' as PsbBadgeKind }] : []),
         ...(canAccessMenu(user?.role, 'odp') ? [{ href: getMenuHref('odp', roleDivision), label: 'PORT ODP', icon: Wifi }] : []),
         ...(canAccessMenu(user?.role, 'jalur') ? [{ href: getMenuHref('jalur', roleDivision), label: 'Jalur', icon: MapPinned }] : []),
-        ...(canAccessMenu(user?.role, 'trouble-ticket') ? [{ href: getMenuHref('trouble-ticket', roleDivision), label: 'Trouble Ticket', icon: Wrench }] : []),
+        ...(canAccessMenu(user?.role, 'trouble-ticket') ? [{ href: getMenuHref('trouble-ticket', roleDivision), label: 'Trouble Ticket', icon: Wrench, badgeKind: 'trouble-open' as PsbBadgeKind }] : []),
         ...(canAccessMenu(user?.role, 'content-calendar') ? [{ href: getMenuHref('content-calendar', roleDivision), label: 'Calendar', icon: Calendar }] : []),
         ...(canAccessMenu(user?.role, 'campaigns') ? [{ href: getMenuHref('campaigns', roleDivision), label: 'Campaign', icon: Target }] : []),
         ...(canShowMenuInNavigation(user?.role, 'laporan', user?.position, user?.subdivision, user?.division) ? [{ href: getMenuHref('laporan', roleDivision), label: 'Laporan', icon: FileText }] : []),
@@ -184,13 +184,13 @@ export function Header({ user }: { user: SessionUser }) {
             ? [{ href: isAdmin || isDeveloper ? '/list?division=ALL' : getMenuHref('list', roleDivision), label: 'Data PSB', icon: List, badgeKind: listBadgeKind }]
             : []),
           ...(canAccessMenu(user?.role, 'trouble-ticket')
-            ? [{ href: getMenuHref('trouble-ticket', roleDivision), label: 'Trouble Ticket', icon: ClipboardList }]
+            ? [{ href: getMenuHref('trouble-ticket', roleDivision), label: 'Trouble Ticket', icon: ClipboardList, badgeKind: 'trouble-open' as PsbBadgeKind }]
             : []),
           ...(canAccessMenu(user?.role, 'psb-ticket')
             ? [{ href: getMenuHref('psb-ticket', roleDivision), label: 'Ticket PSB', icon: PackageCheck, badgeKind: psbTicketBadgeKind }]
             : []),
           ...(canAccessMenu(user?.role, 'dismantle')
-            ? [{ href: getMenuHref('dismantle', roleDivision), label: 'Dismantle', icon: Wrench }]
+            ? [{ href: getMenuHref('dismantle', roleDivision), label: 'Dismantle', icon: Wrench, badgeKind: 'dismantle-open' as PsbBadgeKind }]
             : []),
         ]
 
