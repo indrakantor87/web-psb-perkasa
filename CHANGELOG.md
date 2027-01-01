@@ -34,6 +34,7 @@ Kategori perubahan:
 - **Import PSB**: baris tanpa **TGL REQUEST** tidak lagi diisi tanggal hari ini (dulu membuat tiket lama "berpindah" ke tahun berjalan); kini memakai **TGL TERPASANG** bila ada atau menolak baris. Import juga menolak Tanggal Request/Pasang di masa depan.
 - Skrip satu kali `scripts/fix_psb_fabricated_dates.ts` untuk memulihkan Tanggal Request & Pasang tiket lama yang salah-tanggal (mengambil tanggal asli dari Keterangan "Pasang DD/MM/YYYY"), sehingga data lama kembali ke periode aslinya.
 - **Trouble Ticket**: perhitungan per bulan kini mengikuti **bulan tanggal CLOSE** (bukan bulan tiket dibuka). Tiket yang masih `OPEN` dari **bulan sebelumnya** ikut tampil dan dihitung di bulan berjalan (carry-over dibatasi 1 bulan, sama seperti List PSB), sedangkan tiket yang belum ditutup tidak lagi dihitung di bulan asalnya. Berlaku pada modul Trouble Ticket (daftar + kartu Open/Preventive/Close/Overdue) serta kartu ticketing dan NOC pada Dashboard utama.
+- **Badge menu Ticketing**: angka **Trouble Ticket** kini menghitung tiket `OPEN` sesuai kartu "Open" pada daftar — tiket open di bulan berjalan ditambah sisa tiket `OPEN` dari **1 bulan sebelumnya** (carry-over), sehingga konsisten dengan angka **Data PSB** yang sudah benar. (Angka **Dismantle** memang sudah hanya menghitung tiket `OPEN`.)
 
 ### Changed
 - Menu laporan kini hanya ditampilkan untuk CS/Admin CS, NOC, Creator Digital, dan SPV Penjualan; menu laporan disembunyikan untuk role lain tanpa mengubah hak akses baca yang sudah ada.

@@ -12,6 +12,7 @@ import {
   normalizeRole,
 } from '@/lib/access'
 import { getTicketsListData } from '@/lib/tickets-list-cache'
+import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow } from '@/lib/jakarta-time'
 import { buildDismantleMarketingOwners } from '@/lib/isolation-dismantle-scope'
 import { ensureDismantleTicketsTable, listDismantleTickets } from '@/lib/dismantle-tickets'
 import { ensureDbOptimizations } from '@/lib/db-init'
@@ -30,10 +31,15 @@ async function countOpenTroubleTickets(user: SessionUser, month: number, year: n
   const params: unknown[] = []
 
   if (!isTechnicianRole(roleUpper)) {
-    params.push(month)
-    parts.push(`"periodMonth" = $${params.length}`)
-    params.push(year)
-    parts.push(`"periodYear" = $${params.length}`)
+    // Cakupan mengikuti bulan berjalan seperti kartu "Open" pada daftar: tiket OPEN
+    // yang dibuka bulan ini, plus sisa tiket OPEN dari 1 bulan sebelumnya (carry-over).
+    // Batas 1 bulan agar tiket lama (mis. tahun sebelumnya) tidak ikut terhitung.
+    const { end: monthEnd } = jakartaMonthRange(year, month)
+    const carryStart = jakartaMonthStartOffset(year, month, 1)
+    params.push(carryStart)
+    parts.push(`"openedAt" >= $${params.length}`)
+    params.push(monthEnd)
+    parts.push(`"openedAt" < $${params.length}`)
   }
 
   const isManager = isMarketingServiceManager(user.role, user.position, user.division)
@@ -67,7 +73,7 @@ export async function GET() {
   const role = session.user.role
   const roleUpper = normalizeRole(role)
   const division = isAdminRole(roleUpper) ? 'ALL' : getDivisionFromRole(roleUpper)
-  const now = new Date()
+  const now = jakartaNow()
   const month = now.getMonth() + 1
   const year = now.getFullYear()
 
