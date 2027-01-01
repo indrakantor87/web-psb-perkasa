@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { cache } from '@/lib/cache'
 import type { Prisma } from '@prisma/client'
-import { jakartaMonthRange, jakartaNow } from '@/lib/jakarta-time'
+import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow } from '@/lib/jakarta-time'
 import { canDeleteListTickets, isMarketingServiceManager, isSalesSupervisor } from '@/lib/access'
 import { unauthorizedResponse } from '@/lib/access-server'
 import { adjustOdpTerpakai } from '@/lib/odp-usage'
@@ -58,7 +58,16 @@ export async function POST(req: Request) {
     { AND: [{ installedDate: { not: null } }, { installedDate: { gte: startDate, lt: endDate } }] },
   ]
   if (isSelectedCurrentMonth) {
-    baseWhereOr.push({ AND: [{ installedDate: null }, { status: { in: openStatuses } }, { requestDate: { lt: endDate } }] })
+    // Carry-over tiket belum terpasang dibatasi hanya dari BULAN SEBELUMNYA,
+    // konsisten dengan daftar PSB agar cakupan hapus = cakupan tampil.
+    const carryOverStart = jakartaMonthStartOffset(year, month, 1)
+    baseWhereOr.push({
+      AND: [
+        { installedDate: null },
+        { status: { in: openStatuses } },
+        { requestDate: { gte: carryOverStart, lt: endDate } },
+      ],
+    })
   }
   const where: Prisma.TicketWhereInput = { OR: baseWhereOr }
 

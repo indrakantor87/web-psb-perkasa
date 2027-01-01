@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { ticketCreateSchema } from '@/lib/validations'
 import { Prisma } from '@prisma/client'
 import { cache } from '@/lib/cache'
-import { jakartaMonthRange, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
+import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
 import { isSyntheticMarketingLabel, normalizeMarketingName, toDisplayMarketingName } from '@/lib/marketing-users'
 import { ensureMenuAccess, ensureMenuMutation, requireSession } from '@/lib/access-server'
 import { ensureDbOptimizations } from '@/lib/db-init'
@@ -112,7 +112,8 @@ export async function GET(request: Request) {
     
     // Aturan:
     // - Selalu tampilkan tiket terpasang (installedDate) sesuai bulan pemasangan
-    // - Jika melihat bulan saat ini: tampilkan juga semua tiket yang BELUM terpasang dan masih open dari bulan-bulan sebelumnya (carry-over)
+    // - Jika melihat bulan saat ini: tampilkan juga tiket yang BELUM terpasang dan masih open,
+    //   dibatasi hanya dari BULAN SEBELUMNYA (carry-over), agar data lama (mis. tahun sebelumnya) tidak ikut tampil
     // - Jika melihat bulan lampau: JANGAN tampilkan tiket belum terpasang (semua tiket open dipindah tampil ke bulan berjalan)
     const or: Prisma.TicketWhereInput[] = [
       {
@@ -120,8 +121,13 @@ export async function GET(request: Request) {
       },
     ]
     if (isSelectedCurrentMonth) {
+      const carryOverStart = jakartaMonthStartOffset(y, m, 1)
       or.push({
-        AND: [{ installedDate: null }, { status: { in: openStatuses } }, { requestDate: { lt: endDate } }],
+        AND: [
+          { installedDate: null },
+          { status: { in: openStatuses } },
+          { requestDate: { gte: carryOverStart, lt: endDate } },
+        ],
       })
     }
     and.push({ OR: or })

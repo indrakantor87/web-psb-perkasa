@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation'
 import { Prisma as PrismaSql } from '@prisma/client'
 import { ensureDbOptimizations, ensureUserDivisionColumn } from '@/lib/db-init'
 import { cache } from '@/lib/cache'
-import { jakartaMonthRange, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
+import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
 import { ensureOdpTable } from '@/lib/odp-init'
 import { ensureIsolationColumnsOnce } from '@/lib/isolation-schema'
 import { ensureCsDailyReportTableOnce } from '@/lib/cs-daily-report-schema'
@@ -237,12 +237,14 @@ async function getJakartaMonthStatusCounts() {
   try {
     const now = jakartaNow()
     const { start, end } = jakartaMonthRange(now.getFullYear(), now.getMonth() + 1)
+    // Carry-over dibatasi hanya dari BULAN SEBELUMNYA agar data lama (mis. tahun sebelumnya) tidak ikut dihitung.
+    const carryStart = jakartaMonthStartOffset(now.getFullYear(), now.getMonth() + 1, 1)
     const rows = await prisma.ticket.groupBy({
       by: ['status'],
       where: {
         OR: [
           { installedDate: { gte: start, lt: end } },
-          { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { lt: end } },
+          { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { gte: carryStart, lt: end } },
         ],
       },
       _count: { _all: true },
@@ -469,8 +471,10 @@ export default async function DashboardPage({
     const creatorAnalyticsClause = creatorRole
       ? PrismaSql.sql`AND ("contentId" IN (SELECT "id" FROM "ContentCalendar" WHERE "creatorId" = ${creatorOwnerId}) OR "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "createdById" = ${creatorOwnerId}))`
       : PrismaSql.sql``
+    // Carry-over dibatasi hanya dari BULAN SEBELUMNYA agar data lama (mis. tahun sebelumnya) tidak ikut dihitung.
+    const carryStart = jakartaMonthStartOffset(currentYear, currentMonth, 1)
     const carryClause = isSelectedCurrentMonth
-      ? PrismaSql.sql`OR ("installedDate" IS NULL AND "status" IN (${statusVals}) AND "requestDate" < ${endDate})`
+      ? PrismaSql.sql`OR ("installedDate" IS NULL AND "status" IN (${statusVals}) AND "requestDate" >= ${carryStart} AND "requestDate" < ${endDate})`
       : PrismaSql.sql``
 
     const [statusRows, packageRows, marketingRows] = await Promise.all([
@@ -1365,6 +1369,9 @@ export default async function DashboardPage({
         const prevStart = new Date(startDate)
         prevStart.setMonth(prevStart.getMonth() - 1)
         const prevEnd = startDate
+        // Batas bawah carry-over untuk periode pembanding: hanya dari bulan sebelum periode sebelumnya.
+        const prevCarryStart = new Date(prevStart)
+        prevCarryStart.setMonth(prevCarryStart.getMonth() - 1)
 
         const [
           dismantleCountRows,
@@ -1386,8 +1393,8 @@ export default async function DashboardPage({
             WHERE COALESCE("status", 'OPEN') = 'OPEN'
           `).catch(() => [{ count: 0 }]),
           prisma.troubleTicket.count({ where: { openedAt: { gte: startDate, lt: endDate } } }).catch(() => 0),
-          prisma.ticket.count({ where: { OR: [{ installedDate: { gte: prevStart, lt: prevEnd } }, { installedDate: null, status: { in: openStatuses }, requestDate: { lt: prevEnd } }] } }).catch(() => 0),
-          prisma.ticket.count({ where: { status: { in: openStatuses }, requestDate: { lt: prevEnd } } }).catch(() => 0),
+          prisma.ticket.count({ where: { OR: [{ installedDate: { gte: prevStart, lt: prevEnd } }, { installedDate: null, status: { in: openStatuses }, requestDate: { gte: prevCarryStart, lt: prevEnd } }] } }).catch(() => 0),
+          prisma.ticket.count({ where: { status: { in: openStatuses }, requestDate: { gte: prevCarryStart, lt: prevEnd } } }).catch(() => 0),
           prisma.$queryRaw<Array<{ count: number }>>(PrismaSql.sql`
             SELECT (
               (SELECT COUNT(*) FROM "DismantleTickets"

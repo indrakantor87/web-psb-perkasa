@@ -10,6 +10,15 @@ export function jakartaMonthRange(year: number, month1to12: number) {
   return { start: new Date(startUtcMs), end: new Date(endUtcMs) }
 }
 
+/**
+ * Awal bulan zona Asia/Jakarta sejumlah `monthsBack` bulan sebelum (year, month1to12).
+ * Dipakai untuk membatasi carry-over tiket OPEN agar hanya dibawa dari bulan sebelumnya.
+ */
+export function jakartaMonthStartOffset(year: number, month1to12: number, monthsBack: number) {
+  const startUtcMs = Date.UTC(year, month1to12 - 1 - monthsBack, 1) - JAKARTA_OFFSET_MS
+  return new Date(startUtcMs)
+}
+
 export function jakartaDateFromDMY(day: number, month1to12: number, year: number) {
   return new Date(Date.UTC(year, month1to12 - 1, day) - JAKARTA_OFFSET_MS)
 }

@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
 import { cache } from '@/lib/cache'
-import { jakartaMonthRange, jakartaNow } from '@/lib/jakarta-time'
+import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow } from '@/lib/jakarta-time'
 import { normalizeMarketingName, toDisplayMarketingName } from '@/lib/marketing-users'
 import {
   isAdminRole,
@@ -118,8 +118,15 @@ async function queryTicketsList(args: Args) {
       },
     ]
     if (isSelectedCurrentMonth) {
+      // Carry-over tiket belum terpasang dibatasi hanya dari BULAN SEBELUMNYA,
+      // agar data lama (mis. dari tahun sebelumnya) tidak ikut tampil di periode berjalan.
+      const carryOverStart = jakartaMonthStartOffset(year, month, 1)
       baseWhereOr.push({
-        AND: [{ installedDate: null }, { status: { in: openStatuses } }, { requestDate: { lt: endDate } }],
+        AND: [
+          { installedDate: null },
+          { status: { in: openStatuses } },
+          { requestDate: { gte: carryOverStart, lt: endDate } },
+        ],
       })
     }
 

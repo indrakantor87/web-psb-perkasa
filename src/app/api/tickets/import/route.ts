@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { cache } from '@/lib/cache'
-import { jakartaDateFromDMY, jakartaDateFromExcelSerial } from '@/lib/jakarta-time'
+import { jakartaDateFromDMY, jakartaDateFromExcelSerial, jakartaNow } from '@/lib/jakarta-time'
 import { normalizeMarketingName, resolveMarketingName, EMPTY_MARKETING_LABEL } from '@/lib/marketing-users'
 import { canImportListTickets, isSalesSupervisor, normalizeRole } from '@/lib/access'
 import { unauthorizedResponse } from '@/lib/access-server'
@@ -178,7 +178,27 @@ export async function POST(request: Request) {
         const installedDate = parseDate(install)
         let requestDate = parseDate(req)
         if (!requestDate) {
-          requestDate = installedDate ?? jakartaDateFromDMY(new Date().getDate(), new Date().getMonth() + 1, new Date().getFullYear())
+          // Jangan fabricate tanggal hari ini sebagai Tanggal Request: itu membuat
+          // tiket lama (mis. 2025) "berpindah" ke tahun berjalan dan ikut tampil di
+          // periode baru. Pakai Tanggal Pasang bila ada; bila keduanya kosong, tolak baris.
+          if (installedDate) {
+            requestDate = installedDate
+          } else {
+            fail++
+            continue
+          }
+        }
+        // Tolak tanggal di masa depan: Tanggal Request/Pasang tidak boleh melebihi hari ini.
+        // Ini mencegah tiket lama yang salah-tanggal ikut tampil di periode berjalan.
+        const nowJakarta = jakartaNow()
+        const todayStart = jakartaDateFromDMY(
+          nowJakarta.getDate(),
+          nowJakarta.getMonth() + 1,
+          nowJakarta.getFullYear()
+        )
+        if (requestDate.getTime() > todayStart.getTime() || (installedDate && installedDate.getTime() > todayStart.getTime())) {
+          fail++
+          continue
         }
 
         let finalMarketingName = isMarketing

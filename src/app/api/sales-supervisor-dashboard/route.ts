@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/auth'
 import { isSalesSupervisor } from '@/lib/access'
-import { jakartaDayKey, jakartaMonthRange, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
+import { jakartaDayKey, jakartaMonthRange, jakartaMonthStartOffset, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
 import { getMarketingActivityDirectory } from '@/lib/marketing-activity-directory'
 import { getMarketingNameMap, marketingNameKey, toDashboardMarketingLabel } from '@/lib/marketing-users'
 
@@ -80,8 +80,10 @@ export async function GET(request: Request) {
   const { start: yearStart } = jakartaMonthRange(year, 1)
   const { end: yearEnd } = jakartaMonthRange(year, 12)
   const isCurrentPeriod = now.getUTCFullYear() === year && now.getUTCMonth() + 1 === month
+  // Carry-over dibatasi hanya dari BULAN SEBELUMNYA agar data lama (mis. tahun sebelumnya) tidak ikut terbawa.
+  const carryStart = jakartaMonthStartOffset(year, month, 1)
   const carryClause = isCurrentPeriod
-    ? Prisma.sql`OR ("installedDate" IS NULL AND "status" IN ('OPEN', 'ON_PROGRESS') AND "requestDate" < ${periodEnd})`
+    ? Prisma.sql`OR ("installedDate" IS NULL AND "status" IN ('OPEN', 'ON_PROGRESS') AND "requestDate" >= ${carryStart} AND "requestDate" < ${periodEnd})`
     : Prisma.sql``
   const previousMonthDate = new Date(Date.UTC(year, month - 2, 1))
   const previousRange = jakartaMonthRange(previousMonthDate.getUTCFullYear(), previousMonthDate.getUTCMonth() + 1)
@@ -264,7 +266,7 @@ export async function GET(request: Request) {
     // yang terbawa dari periode sebelumnya (sama dengan logika "Kinerja Marketing").
     const psbCarry = isCurrentPeriod
       ? await prisma.ticket.count({
-          where: { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { lt: periodEnd } },
+          where: { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { gte: carryStart, lt: periodEnd } },
         }).catch(() => 0)
       : 0
     const psbTotal = installed + psbCarry

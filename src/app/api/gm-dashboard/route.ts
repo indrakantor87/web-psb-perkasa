@@ -4,7 +4,7 @@ import { Prisma as PrismaSql } from '@prisma/client'
 import { getSession } from '@/lib/auth'
 import { canReadGmDailyReport } from '@/lib/gm-daily-report-access'
 import { isMarketingServiceManager } from '@/lib/access'
-import { JAKARTA_OFFSET_MS, jakartaNow } from '@/lib/jakarta-time'
+import { JAKARTA_OFFSET_MS, jakartaMonthStartOffset, jakartaNow } from '@/lib/jakarta-time'
 import {
   getGmDashboardPeriodLabel,
   getGmDashboardPeriodRange,
@@ -79,8 +79,10 @@ export async function GET(req: Request) {
   const daysInPeriod = new Date(Date.UTC(year, month, 0)).getUTCDate()
   const dayLabels = Array.from({ length: daysInPeriod }, (_, index) => String(index + 1).padStart(2, '0'))
   const isCurrentPeriod = now.getUTCFullYear() === year && now.getUTCMonth() + 1 === month
+  // Carry-over dibatasi hanya dari BULAN SEBELUMNYA agar data lama (mis. tahun sebelumnya) tidak ikut terbawa.
+  const carryStart = jakartaMonthStartOffset(year, month, 1)
   const carryClause = isCurrentPeriod
-    ? PrismaSql.sql`OR ("installedDate" IS NULL AND "status" IN ('OPEN', 'ON_PROGRESS') AND "requestDate" < ${periodEnd})`
+    ? PrismaSql.sql`OR ("installedDate" IS NULL AND "status" IN ('OPEN', 'ON_PROGRESS') AND "requestDate" >= ${carryStart} AND "requestDate" < ${periodEnd})`
     : PrismaSql.sql``
   const marketingNameMap = await getMarketingNameMap().catch(() => new Map<string, string>())
 
@@ -267,7 +269,7 @@ export async function GET(req: Request) {
   // yang terbawa dari periode sebelumnya (sama dengan logika "Kinerja Marketing").
   const psbCarry = isCurrentPeriod
     ? await prisma.ticket.count({
-        where: { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { lt: periodEnd } },
+        where: { installedDate: null, status: { in: ['OPEN', 'ON_PROGRESS'] }, requestDate: { gte: carryStart, lt: periodEnd } },
       }).catch(() => 0)
     : 0
   const psbTotal = psbInstalled + psbCarry

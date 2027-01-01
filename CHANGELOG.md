@@ -30,6 +30,9 @@ Kategori perubahan:
 ### Fixed
 - Peta **PORT ODP**: warna marker kini mengikuti kapasitas ODP dan sinkron dengan tabel — Hijau (< 50%), Kuning (> 50%), Merah (penuh). Sebelumnya seluruh marker tampil hijau karena data `kapasitas`/`terpakai` tidak ikut dikirim pada mode peta.
 - Perbaikan format tanggal pada laporan NOC, CS, Digital Creator, SPV Penjualan, dan menu Laporan Pemasaran & Pelayanan: seluruh tampilan kini menormalkan tanggal (termasuk timestamp ISO) ke tanggal kalender, sehingga kolom Tanggal/Bulan/Tahun, nama hari, form edit, dan tautan hapus tidak lagi menampilkan bagian waktu.
+- **Data PSB**: tiket lama tidak lagi tampil di periode tahun berjalan. Carry-over tiket `OPEN`/`ON_PROGRESS` yang belum terpasang kini dibatasi hanya dari **bulan sebelumnya** (bukan semua bulan lampau) pada daftar PSB, dashboard, GM dashboard, SPV Penjualan, halaman divisi, serta pembanding periode—sehingga data tahun lama tidak ikut terbawa ke bulan berjalan.
+- **Import PSB**: baris tanpa **TGL REQUEST** tidak lagi diisi tanggal hari ini (dulu membuat tiket lama "berpindah" ke tahun berjalan); kini memakai **TGL TERPASANG** bila ada atau menolak baris. Import juga menolak Tanggal Request/Pasang di masa depan.
+- Skrip satu kali `scripts/fix_psb_fabricated_dates.ts` untuk memulihkan Tanggal Request & Pasang tiket lama yang salah-tanggal (mengambil tanggal asli dari Keterangan "Pasang DD/MM/YYYY"), sehingga data lama kembali ke periode aslinya.
 
 ### Changed
 - Menu laporan kini hanya ditampilkan untuk CS/Admin CS, NOC, Creator Digital, dan SPV Penjualan; menu laporan disembunyikan untuk role lain tanpa mengubah hak akses baca yang sudah ada.

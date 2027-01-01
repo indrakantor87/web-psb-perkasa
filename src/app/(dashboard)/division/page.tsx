@@ -4,7 +4,7 @@ import { Prisma as PrismaSql } from '@prisma/client'
 import { getSession } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { ensureUserDivisionColumn } from '@/lib/db-init'
-import { jakartaMonthRange, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
+import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow, JAKARTA_OFFSET_MS } from '@/lib/jakarta-time'
 import { getMarketingNameMap, toDashboardMarketingLabel } from '@/lib/marketing-users'
 import { getMenuHref, isAdminRole } from '@/lib/access'
 
@@ -202,8 +202,10 @@ export default async function DivisionDetailPage({
     })()
     const openStatuses = ['OPEN', 'ON_PROGRESS']
     const statusVals = PrismaSql.join(openStatuses.map((status) => PrismaSql.sql`${status}`))
+    // Carry-over dibatasi hanya dari BULAN SEBELUMNYA agar data lama (mis. tahun sebelumnya) tidak ikut dihitung.
+    const carryStart = jakartaMonthStartOffset(year, month, 1)
     const carryClause = isSelectedCurrentMonth
-      ? PrismaSql.sql`OR ("installedDate" IS NULL AND "status" IN (${statusVals}) AND "requestDate" < ${endDate})`
+      ? PrismaSql.sql`OR ("installedDate" IS NULL AND "status" IN (${statusVals}) AND "requestDate" >= ${carryStart} AND "requestDate" < ${endDate})`
       : PrismaSql.sql``
     const yearStart = new Date(Date.UTC(year, 0, 1) - JAKARTA_OFFSET_MS)
     const yearEnd = new Date(Date.UTC(year + 1, 0, 1) - JAKARTA_OFFSET_MS)
