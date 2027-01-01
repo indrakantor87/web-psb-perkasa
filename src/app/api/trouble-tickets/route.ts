@@ -9,7 +9,6 @@ import {
   isAdminRole,
   isTechnicianRole,
   isMarketingServiceManager,
-  isSalesSupervisor,
 } from '@/lib/access'
 import { sendPushToAllDevices } from '@/lib/push'
 import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow } from '@/lib/jakarta-time'
@@ -484,26 +483,6 @@ export async function GET(request: Request) {
       baseParts.push(
         `("customerName" ILIKE ${p} OR "user" ILIKE ${p} OR "waNumber" ILIKE ${p} OR "type" ILIKE ${p} OR "notes" ILIKE ${p} OR "ticketCode" ILIKE ${p} OR "problemCategory" ILIKE ${p} OR "resolutionAction" ILIKE ${p} OR "paket" ILIKE ${p})`
       )
-    }
-
-    const isMarketingManager = isMarketingServiceManager(
-      session.user.role,
-      session.user.position,
-      session.user.division
-    )
-    const isSalesSpv = isSalesSupervisor(
-      session.user.role,
-      session.user.position,
-      session.user.subdivision,
-      session.user.division
-    )
-    if (
-      (roleUpper === 'MARKETING' || roleUpper === 'CREATOR_DIGITAL') &&
-      !isMarketingManager &&
-      !isSalesSpv
-    ) {
-      baseParams.push(session.user.id)
-      baseParts.push(`"createdById" = $${baseParams.length}`)
     }
 
     if (isAdminRole(roleUpper)) {

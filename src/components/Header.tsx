@@ -70,7 +70,7 @@ export function Header({ user }: { user: SessionUser }) {
   // Badge jumlah pada menu: Teknisi (Ticket PSB belum terpasang hari ini) dan
   // menu Ticketing (data PSB / Trouble Ticket / Dismantle berstatus OPEN).
   const canDispatchPsb = canDispatchPsbTickets(user?.role, user?.position, user?.subdivision, user?.division)
-  const listBadgeKind: PsbBadgeKind | undefined = !isTechnician && canDispatchPsb ? 'psb-open' : undefined
+  const listBadgeKind: PsbBadgeKind | undefined = !isTechnician && (canDispatchPsb || isMarketing) ? 'psb-open' : undefined
   const psbTicketBadgeKind: PsbBadgeKind | undefined = isTechnician ? 'technician-today' : undefined
   const roleDivision = getDivisionFromRole(user?.role)
   const divisionLabel = formatDivisionLabel(user?.division)

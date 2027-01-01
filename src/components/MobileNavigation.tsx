@@ -70,10 +70,11 @@ export function MobileNavigation({ role, position, subdivision, division }: Prop
   // Badge jumlah: Teknisi (Ticket PSB belum terpasang hari ini) dan menu
   // Ticketing (data PSB / Trouble Ticket / Dismantle berstatus OPEN).
   const isTechnician = isTechnicianRole(role)
+  const isMarketing = (role || '').toUpperCase() === 'MARKETING'
   const canDispatchPsb = canDispatchPsbTickets(role, position, subdivision, division)
   const badgeKindFor = (key: MobileMenuKey): PsbBadgeKind | undefined => {
     if (key === 'psb-ticket' && isTechnician) return 'technician-today'
-    if (key === 'list' && !isTechnician && canDispatchPsb) return 'psb-open'
+    if (key === 'list' && !isTechnician && (canDispatchPsb || isMarketing)) return 'psb-open'
     if (key === 'trouble-ticket') return 'trouble-open'
     if (key === 'dismantle') return 'dismantle-open'
     return undefined

@@ -6,7 +6,6 @@ import {
   canAccessTroubleTicketRecords,
   canMutateTroubleTicketRecords,
   isMarketingServiceManager,
-  isSalesSupervisor,
   normalizeRole,
 } from '@/lib/access'
 import { ensureHrSchemaOnce } from '@/lib/hr-schema'
@@ -111,15 +110,7 @@ export async function GET(
   try {
     const { searchParams } = new URL(request.url)
     const includePhotos = (searchParams.get('includePhotos') ?? '').trim() === '1'
-    const isMarketing = normalizeRole(session.user.role) === 'MARKETING' &&
-      !isMarketingServiceManager(session.user.role, session.user.position, session.user.division) &&
-      !isSalesSupervisor(
-        session.user.role,
-        session.user.position,
-        session.user.subdivision,
-        session.user.division
-      )
-    const ownerId = isMarketing ? session.user.id : null
+    const ownerId = null
     const selectPhotos = includePhotos ? `"closePhotos",` : ''
     const countExpr = `(
       COALESCE((SELECT COUNT(*) FROM "TroubleTicketPhoto" p WHERE p."ticketId" = "TroubleTicket"."id"), 0)

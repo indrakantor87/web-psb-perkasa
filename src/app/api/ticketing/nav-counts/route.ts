@@ -6,8 +6,6 @@ import {
   canAccessTroubleTicketRecords,
   getDivisionFromRole,
   isAdminRole,
-  isMarketingServiceManager,
-  isSalesSupervisor,
   isTechnicianRole,
   normalizeRole,
 } from '@/lib/access'
@@ -23,7 +21,8 @@ export const dynamic = 'force-dynamic'
 /**
  * Hitung jumlah tiket Trouble Ticket yang belum selesai (OPEN) sesuai cakupan
  * daftar user. Setara kartu "Open" pada daftar: mengikuti bulan berjalan untuk
- * non-teknisi dan cakupan pembuat untuk Marketing/Creator Digital.
+ * non-teknisi (termasuk Marketing — tanpa batas pembuat, lihat daftar Trouble
+ * Ticket) dan global untuk teknisi.
  */
 async function countOpenTroubleTickets(user: SessionUser, month: number, year: number): Promise<number> {
   const roleUpper = normalizeRole(user.role)
@@ -40,13 +39,6 @@ async function countOpenTroubleTickets(user: SessionUser, month: number, year: n
     parts.push(`"openedAt" >= $${params.length}`)
     params.push(monthEnd)
     parts.push(`"openedAt" < $${params.length}`)
-  }
-
-  const isManager = isMarketingServiceManager(user.role, user.position, user.division)
-  const isSpv = isSalesSupervisor(user.role, user.position, user.subdivision, user.division)
-  if ((roleUpper === 'MARKETING' || roleUpper === 'CREATOR_DIGITAL') && !isManager && !isSpv) {
-    params.push(user.id)
-    parts.push(`"createdById" = $${params.length}`)
   }
 
   parts.push(`NOT ("closedAt" IS NOT NULL OR COALESCE(UPPER(TRIM("status")), '') IN ('CLOSE', 'CLOSED'))`)
