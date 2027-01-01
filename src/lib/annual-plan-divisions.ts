@@ -11,20 +11,25 @@ export const ANNUAL_PLAN_DIVISIONS = [
     kpiLabel: 'Aktivasi Pelanggan Baru',
     unit: 'pelanggan',
     kpiHint: 'Dihitung otomatis dari tiket PSB yang terpasang.',
+    direction: 'up',
   },
   {
     code: 'CS_ADMIN',
     label: 'CS',
-    kpiLabel: 'Restorasi Isolir',
-    unit: 'pelanggan',
-    kpiHint: 'Dihitung otomatis dari data isolir yang telah di-restorasi.',
+    kpiLabel: 'Rasio Isolir',
+    unit: '%',
+    kpiHint:
+      'Dihitung otomatis: (total isolir ÷ total pelanggan aktif) × 100 dari unggahan Admin Billing (GM Daily Report). Target bersifat maksimum — makin kecil makin baik.',
+    direction: 'down',
   },
   {
     code: 'NOC_TROUBLESHOOTS',
     label: 'NOC',
-    kpiLabel: 'Ticket Close',
-    unit: 'tiket',
-    kpiHint: 'Dihitung otomatis dari trouble ticket yang ditutup.',
+    kpiLabel: 'Rasio Ticket',
+    unit: '%',
+    kpiHint:
+      'Dihitung otomatis: (trouble ticket ditutup ÷ total pelanggan aktif) × 100 dari unggahan Admin Billing (GM Daily Report). Target bersifat maksimum — makin kecil makin baik, isi kolom target dengan batas ideal (%) yang diinginkan.',
+    direction: 'down',
   },
   {
     code: 'CREATOR_DIGITAL',
@@ -32,10 +37,12 @@ export const ANNUAL_PLAN_DIVISIONS = [
     kpiLabel: 'Konten Publish',
     unit: 'konten',
     kpiHint: 'Dihitung otomatis dari konten digital yang diposting.',
+    direction: 'up',
   },
 ] as const
 
 export type AnnualPlanDivisionCode = (typeof ANNUAL_PLAN_DIVISIONS)[number]['code']
+export type AnnualPlanKpiDirection = (typeof ANNUAL_PLAN_DIVISIONS)[number]['direction']
 
 export const ANNUAL_PLAN_DIVISION_CODES = ANNUAL_PLAN_DIVISIONS.map(
   (item) => item.code

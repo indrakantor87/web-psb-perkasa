@@ -1,17 +1,33 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, CalendarRange, Check, Layers, Loader2, MapPinned, Save, Target } from 'lucide-react'
+import {
+  AlertCircle,
+  CalendarDays,
+  CalendarRange,
+  Check,
+  Layers,
+  Loader2,
+  MapPinned,
+  Megaphone,
+  Save,
+  Target,
+  Users,
+} from 'lucide-react'
 import { clsx } from 'clsx'
 import { AnnualPlanDesaTab } from '@/components/AnnualPlanDesaTab'
+import { AnnualPlanEventTab } from '@/components/AnnualPlanEventTab'
+import { AnnualPlanBillboardTab } from '@/components/AnnualPlanBillboardTab'
+import { AnnualPlanTeamTab } from '@/components/AnnualPlanTeamTab'
 import { AnnualPlanControlPanel } from '@/components/AnnualPlanControlPanel'
 import { AnnualPlanBudgetPanel } from '@/components/AnnualPlanBudgetPanel'
+import { AnnualPlanBudgetRekap } from '@/components/AnnualPlanBudgetRekap'
 import {
   ANNUAL_PLAN_DIVISIONS,
   type AnnualPlanDivisionCode,
 } from '@/lib/annual-plan-divisions'
 
-type PlanTabKey = 'desa' | 'control-panel'
+type PlanTabKey = 'desa' | 'event' | 'baliho' | 'pasukan' | 'control-panel'
 
 type MonthTarget = { month: number; target: number; budget: number; note: string | null }
 
@@ -28,6 +44,9 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'S
 
 const TABS: Array<{ key: PlanTabKey; label: string; icon: typeof Target }> = [
   { key: 'desa', label: 'Peta Target Desa', icon: MapPinned },
+  { key: 'event', label: 'Kalender Event', icon: CalendarDays },
+  { key: 'baliho', label: 'Peta Baliho', icon: Megaphone },
+  { key: 'pasukan', label: 'Pasukan Kecamatan', icon: Users },
   { key: 'control-panel', label: 'Control Panel', icon: Target },
 ]
 
@@ -101,11 +120,6 @@ export function AnnualPlanView({ canMutate }: { canMutate: boolean }) {
   const updateMonthTarget = (month: number, value: string) => {
     const target = Math.max(0, Math.trunc(Number(value) || 0))
     setMonths((prev) => prev.map((item) => (item.month === month ? { ...item, target } : item)))
-  }
-
-  const updateMonthBudget = (month: number, value: string) => {
-    const budget = Math.max(0, Math.trunc(Number(value) || 0))
-    setMonths((prev) => prev.map((item) => (item.month === month ? { ...item, budget } : item)))
   }
 
   const handleSave = async () => {
@@ -225,15 +239,32 @@ export function AnnualPlanView({ canMutate }: { canMutate: boolean }) {
         </div>
       )}
 
-      {activeTab === 'desa' ? (
+      {activeTab === 'desa' && (
         <AnnualPlanDesaTab year={year} canMutate={canMutate} onYearChange={setYear} />
-      ) : (
+      )}
+
+      {activeTab === 'event' && (
+        <AnnualPlanEventTab year={year} canMutate={canMutate} onYearChange={setYear} />
+      )}
+
+      {activeTab === 'baliho' && (
+        <AnnualPlanBillboardTab year={year} canMutate={canMutate} onYearChange={setYear} />
+      )}
+
+      {activeTab === 'pasukan' && (
+        <AnnualPlanTeamTab year={year} canMutate={canMutate} onYearChange={setYear} />
+      )}
+
+      {activeTab === 'control-panel' && (
         <section className="space-y-4">
+          <AnnualPlanBudgetRekap year={year} refreshKey={refreshKey} onSelectDivision={setDivision} />
+
           <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
             <h2 className="text-base font-semibold text-ink">Target &amp; Anggaran {divisionMeta.label}</h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Target {divisionMeta.kpiLabel} dan anggaran {divisionMeta.label} untuk tahun {year}. Rincian
-              bulanan dipakai sebagai dasar monitoring pada Control Panel.
+              Target tahunan dan target wajib per bulan {divisionMeta.kpiLabel} untuk sub-divisi{' '}
+              {divisionMeta.label} tahun {year}. Anggaran dihitung otomatis dari Rincian Anggaran per program
+              di bawah.
             </p>
 
             {isLoading ? (
@@ -255,22 +286,13 @@ export function AnnualPlanView({ canMutate }: { canMutate: boolean }) {
                       className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink outline-none focus:border-brand disabled:opacity-60"
                     />
                   </label>
-                  <label className="block">
+                  <div className="rounded-lg border border-line bg-surface-muted px-3 py-2">
                     <span className="text-xs font-medium text-ink-muted">Anggaran Tahunan (Rp)</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={annualBudget}
-                      disabled={!canMutate || hasBudgetItems}
-                      onChange={(event) => setAnnualBudget(Math.max(0, Math.trunc(Number(event.target.value) || 0)))}
-                      className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink outline-none focus:border-brand disabled:opacity-60"
-                    />
-                    {hasBudgetItems && (
-                      <span className="mt-1 block text-[11px] text-ink-muted">
-                        Dihitung otomatis dari rincian anggaran.
-                      </span>
-                    )}
-                  </label>
+                    <p className="mt-1 text-sm font-semibold text-ink">{formatRupiah(annualBudget)}</p>
+                    <span className="mt-0.5 block text-[11px] text-ink-muted">
+                      {hasBudgetItems ? 'Otomatis dari Rincian Anggaran.' : 'Belum ada rincian anggaran.'}
+                    </span>
+                  </div>
                   <div className="rounded-lg border border-line bg-surface-muted px-3 py-2">
                     <span className="text-xs font-medium text-ink-muted">Total Rencana Bulanan</span>
                     <p className="mt-1 text-sm font-semibold text-ink">
@@ -324,32 +346,6 @@ export function AnnualPlanView({ canMutate }: { canMutate: boolean }) {
                   </div>
                 </div>
 
-                <div>
-                  <span className="text-xs font-medium text-ink-muted">Anggaran per Bulan (Rp)</span>
-                  {hasBudgetItems && (
-                    <span className="mt-1 block text-[11px] text-ink-muted">
-                      Dihitung otomatis dari rincian anggaran di bawah.
-                    </span>
-                  )}
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-                    {months.map((item) => (
-                      <label key={item.month} className="block">
-                        <span className="text-[11px] font-medium text-ink-muted">
-                          {MONTH_LABELS[item.month - 1]}
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={item.budget}
-                          disabled={!canMutate || hasBudgetItems}
-                          onChange={(event) => updateMonthBudget(item.month, event.target.value)}
-                          className="mt-1 w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
                 {canMutate && (
                   <div className="flex justify-end">
                     <button
@@ -359,7 +355,7 @@ export function AnnualPlanView({ canMutate }: { canMutate: boolean }) {
                       className="inline-flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
                     >
                       {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                      {isSaving ? 'Menyimpan...' : 'Simpan Target & Anggaran'}
+                      {isSaving ? 'Menyimpan...' : 'Simpan Target'}
                     </button>
                   </div>
                 )}

@@ -6,6 +6,7 @@ import {
   isAnnualPlanDivision,
   listAnnualPlanBudgetItems,
   saveAnnualPlanBudgetItem,
+  saveAnnualPlanBudgetRealisasi,
 } from '@/lib/annual-plan-service'
 
 export const runtime = 'nodejs'
@@ -45,6 +46,8 @@ type BudgetBody = {
   program?: unknown
   volume?: unknown
   months?: unknown
+  actualVolume?: unknown
+  actualMonths?: unknown
 }
 
 export async function POST(request: Request) {
@@ -61,6 +64,18 @@ export async function POST(request: Request) {
     const program = String(body?.program ?? '').trim()
     if (!program) {
       return NextResponse.json({ error: 'Nama program wajib diisi' }, { status: 400 })
+    }
+
+    // Simpan realisasi manual (volume + nominal Jan–Des) tanpa mengubah rencana.
+    if (body?.actualVolume !== undefined || body?.actualMonths !== undefined) {
+      await saveAnnualPlanBudgetRealisasi({
+        year,
+        division: body.division,
+        program,
+        actualVolume: body?.actualVolume === null || body?.actualVolume === undefined ? null : String(body.actualVolume),
+        months: Array.isArray(body?.actualMonths) ? body.actualMonths : undefined,
+      })
+      return NextResponse.json({ ok: true })
     }
 
     const saved = await saveAnnualPlanBudgetItem({

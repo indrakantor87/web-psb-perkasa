@@ -113,6 +113,97 @@ export async function ensureAnnualPlanTables() {
           );
         `)
 
+        // Realisasi anggaran per program per bulan. Disimpan terpisah dari rincian
+        // rencana dan dicocokkan lewat kunci (year, division, program) agar tidak
+        // hilang saat rincian rencana di-impor ulang (id item bisa berubah).
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS psb_plan_budget_actuals (
+            id SERIAL PRIMARY KEY,
+            year INTEGER NOT NULL,
+            division VARCHAR(40) NOT NULL,
+            program VARCHAR(250) NOT NULL,
+            month INTEGER NOT NULL,
+            "actualAmount" BIGINT NOT NULL DEFAULT 0,
+            "actualVolume" VARCHAR(150),
+            note TEXT,
+            "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE (year, division, program, month)
+          );
+        `)
+
+        // Kalender event & logistik per tahun (Sheet 3).
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS psb_plan_events (
+            id SERIAL PRIMARY KEY,
+            year INTEGER NOT NULL,
+            no INTEGER NOT NULL DEFAULT 0,
+            bulan INTEGER,
+            minggu VARCHAR(60),
+            kategori VARCHAR(120),
+            nama VARCHAR(250) NOT NULL,
+            lokasi VARCHAR(250),
+            tujuan TEXT,
+            biaya BIGINT NOT NULL DEFAULT 0,
+            logistik TEXT,
+            "targetLeads" INTEGER NOT NULL DEFAULT 0,
+            "targetClosing" INTEGER NOT NULL DEFAULT 0,
+            "realisasiLeads" INTEGER NOT NULL DEFAULT 0,
+            "realisasiClosing" INTEGER NOT NULL DEFAULT 0,
+            pic VARCHAR(150),
+            "statusPersiapan" VARCHAR(60),
+            "tanggalEvent" DATE,
+            catatan TEXT,
+            "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `)
+
+        // Peta baliho & atribut per tahun (Sheet 4).
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS psb_plan_billboards (
+            id SERIAL PRIMARY KEY,
+            year INTEGER NOT NULL,
+            no INTEGER NOT NULL DEFAULT 0,
+            kode VARCHAR(120),
+            kecamatan VARCHAR(150),
+            desa VARCHAR(150),
+            lokasi VARCHAR(250),
+            "jenisMedia" VARCHAR(120),
+            tujuan TEXT,
+            "jadwalPasang" VARCHAR(150),
+            durasi VARCHAR(150),
+            "statusPerijinan" VARCHAR(60),
+            "estimasiBiaya" BIGINT NOT NULL DEFAULT 0,
+            "statusPemasangan" VARCHAR(60),
+            catatan TEXT,
+            "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `)
+
+        // Pasukan kecamatan per tahun (Sheet 5).
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS psb_plan_teams (
+            id SERIAL PRIMARY KEY,
+            year INTEGER NOT NULL,
+            no INTEGER NOT NULL DEFAULT 0,
+            kecamatan VARCHAR(150),
+            "namaKetua" VARCHAR(150),
+            "noHpKetua" VARCHAR(40),
+            "jumlahAnggota" INTEGER NOT NULL DEFAULT 0,
+            anggota TEXT,
+            "desaBinaan" VARCHAR(250),
+            "kuotaBulanan" INTEGER NOT NULL DEFAULT 0,
+            "kuotaTahunan" INTEGER NOT NULL DEFAULT 0,
+            "statusRekrutmen" VARCHAR(60),
+            "simulasiKomisi" BIGINT NOT NULL DEFAULT 0,
+            "catatanPembinaan" TEXT,
+            "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `)
+
         // Migrasi tabel lama (tanpa kolom sub-divisi/anggaran) agar tetap kompatibel.
         await prisma.$executeRawUnsafe(
           `ALTER TABLE psb_plan_config ADD COLUMN IF NOT EXISTS division VARCHAR(40) NOT NULL DEFAULT '${DEFAULT_DIVISION}';`
@@ -183,6 +274,18 @@ export async function ensureAnnualPlanTables() {
         )
         await prisma.$executeRawUnsafe(
           `CREATE INDEX IF NOT EXISTS idx_psb_plan_budget_months_item ON psb_plan_budget_item_months ("itemId");`
+        )
+        await prisma.$executeRawUnsafe(
+          `CREATE INDEX IF NOT EXISTS idx_psb_plan_budget_actuals_year_div ON psb_plan_budget_actuals (year, division);`
+        )
+        await prisma.$executeRawUnsafe(
+          `CREATE INDEX IF NOT EXISTS idx_psb_plan_events_year ON psb_plan_events (year);`
+        )
+        await prisma.$executeRawUnsafe(
+          `CREATE INDEX IF NOT EXISTS idx_psb_plan_billboards_year ON psb_plan_billboards (year);`
+        )
+        await prisma.$executeRawUnsafe(
+          `CREATE INDEX IF NOT EXISTS idx_psb_plan_teams_year ON psb_plan_teams (year);`
         )
       } catch (error) {
         g.__annualPlanInitPromise = undefined
