@@ -476,6 +476,10 @@ export default async function DashboardPage({
     const carryClause = isSelectedCurrentMonth
       ? PrismaSql.sql`OR ("installedDate" IS NULL AND "status" IN (${statusVals}) AND "requestDate" >= ${carryStart} AND "requestDate" < ${endDate})`
       : PrismaSql.sql``
+    // Tiket Trouble OPEN (belum ditutup) dibawa dari BULAN SEBELUMNYA ke bulan berjalan.
+    const troubleCarryClause = isSelectedCurrentMonth
+      ? PrismaSql.sql`OR ("closedAt" IS NULL AND COALESCE(UPPER(TRIM("status")), '') NOT IN ('CLOSE','CLOSED') AND "openedAt" >= ${carryStart} AND "openedAt" < ${endDate})`
+      : PrismaSql.sql``
 
     const [statusRows, packageRows, marketingRows] = await Promise.all([
     prisma.$queryRaw<Array<{ status: string; count: number }>>(PrismaSql.sql`
@@ -729,11 +733,19 @@ export default async function DashboardPage({
       SELECT
         COALESCE(NULLIF(TRIM(UPPER("type")), ''), 'UNKNOWN') AS type,
         COUNT(*)::int AS total,
-        SUM(CASE WHEN "status" = 'OPEN' THEN 1 ELSE 0 END)::int AS open,
-        SUM(CASE WHEN "status" = 'CLOSE' THEN 1 ELSE 0 END)::int AS close
+        COUNT(*) FILTER (
+          WHERE "closedAt" IS NULL
+            AND COALESCE(UPPER(TRIM("status")), '') NOT IN ('CLOSE','CLOSED')
+        )::int AS open,
+        COUNT(*) FILTER (
+          WHERE "closedAt" >= ${startDate}
+            AND "closedAt" < ${endDate}
+        )::int AS close
       FROM "TroubleTicket"
-      WHERE "periodMonth" = ${currentMonth}
-        AND "periodYear" = ${currentYear}
+      WHERE (
+        ("closedAt" >= ${startDate} AND "closedAt" < ${endDate})
+        ${troubleCarryClause}
+      )
       GROUP BY 1
       ORDER BY COUNT(*) DESC, type ASC
     `)
@@ -762,12 +774,8 @@ export default async function DashboardPage({
           )::int AS close
         FROM "TroubleTicket"
         WHERE (
-          "periodMonth" = ${currentMonth}
-          AND "periodYear" = ${currentYear}
-        )
-        OR (
-          "closedAt" >= ${startDate}
-          AND "closedAt" < ${endDate}
+          ("closedAt" >= ${startDate} AND "closedAt" < ${endDate})
+          ${troubleCarryClause}
         )
       `)
       .catch(() => [])

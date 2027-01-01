@@ -12,7 +12,7 @@ import {
   isSalesSupervisor,
 } from '@/lib/access'
 import { sendPushToAllDevices } from '@/lib/push'
-import { jakartaMonthRange } from '@/lib/jakarta-time'
+import { jakartaMonthRange, jakartaMonthStartOffset, jakartaNow } from '@/lib/jakarta-time'
 import { ensureHrSchemaOnce } from '@/lib/hr-schema'
 import {
   resolveTroubleTicketMarketing,
@@ -444,17 +444,38 @@ export async function GET(request: Request) {
         ? (status === 'OPEN' || status === 'CLOSE') ? status : 'OPEN'
         : (status && status !== 'ALL') ? status : null
 
+    const closeStatusExpr = `("closedAt" IS NOT NULL OR COALESCE(UPPER(TRIM("status")), '') IN ('CLOSE', 'CLOSED'))`
+    const openStatusExpr = `(NOT ${closeStatusExpr})`
+
     const baseParts: string[] = []
     const baseParams: unknown[] = []
 
-    // Non-teknisi memakai periode tiket (bulan buka). Untuk teknisi default
-    // global (Open/Preventive/Overdue), kecuali tab Close yang dibatasi bulan
-    // tanggal close — lihat whereParts.
+    // Non-teknisi: cakupan mengikuti bulan tanggal CLOSE tiket (bukan bulan buka),
+    // agar hitungan per bulan = tiket yang SELESAI di bulan itu. Tiket yang masih
+    // OPEN dibawa (carry-over) dari BULAN SEBELUMNYA ke bulan berjalan — sama seperti
+    // logika List PSB. Untuk teknisi default global (Open/Preventive/Overdue),
+    // kecuali tab Close yang dibatasi bulan tanggal close — lihat whereParts.
     if (!isTechnicianRole(roleUpper)) {
-      baseParams.push(month)
-      baseParts.push(`"periodMonth" = $${baseParams.length}`)
-      baseParams.push(year)
-      baseParts.push(`"periodYear" = $${baseParams.length}`)
+      const isSelectedCurrentMonth = (() => {
+        const nowJakarta = jakartaNow()
+        return nowJakarta.getFullYear() === year && (nowJakarta.getMonth() + 1) === month
+      })()
+      const { start: monthStart, end: monthEnd } = jakartaMonthRange(year, month)
+      baseParams.push(monthStart)
+      const scopeStart = `$${baseParams.length}`
+      baseParams.push(monthEnd)
+      const scopeEnd = `$${baseParams.length}`
+      const closedInMonth = `("closedAt" >= ${scopeStart} AND "closedAt" < ${scopeEnd})`
+      if (isSelectedCurrentMonth) {
+        const carryStart = jakartaMonthStartOffset(year, month, 1)
+        baseParams.push(carryStart)
+        const carryToken = `$${baseParams.length}`
+        baseParts.push(
+          `(${closedInMonth} OR (${openStatusExpr} AND "openedAt" >= ${carryToken} AND "openedAt" < ${scopeEnd}))`
+        )
+      } else {
+        baseParts.push(`(${closedInMonth})`)
+      }
     }
 
     if (search) {
@@ -493,8 +514,6 @@ export async function GET(request: Request) {
 
     const whereParts: string[] = [...baseParts]
     const params: unknown[] = [...baseParams]
-    const closeStatusExpr = `("closedAt" IS NOT NULL OR COALESCE(UPPER(TRIM("status")), '') IN ('CLOSE', 'CLOSED'))`
-    const openStatusExpr = `(NOT ${closeStatusExpr})`
 
     if (statusFilter) {
       if (statusFilter === 'OPEN') {
@@ -601,7 +620,6 @@ export async function GET(request: Request) {
       slaMap.set(key, days)
     }
 
-    const repeatedKeyCounts = new Map<string, number>()
     const nowMs = Date.now()
     // Teknisi: kartu Close hanya menghitung tiket yang di-close pada bulan terpilih;
     // kartu lain tetap global (seluruh tiket belum selesai).
@@ -612,20 +630,9 @@ export async function GET(request: Request) {
     let overdue = 0
 
     for (const row of summarySourceRows) {
-      const userKey = String(row.user ?? '').trim().toLowerCase()
       const categoryKey = String(row.category ?? '').trim().toUpperCase()
       const typeKey = normalizeTypeKey(row.type)
       const isPreventive = categoryKey === 'PV' || typeKey === 'PREVENTIVE'
-
-      // Tiket berulang hanya dihitung dari tiket trouble (non-preventive) pada bulan yang sama.
-      if (userKey && !isPreventive) {
-        const periodMonth = Math.trunc(Number(row.periodMonth))
-        const periodYear = Math.trunc(Number(row.periodYear))
-        if (Number.isFinite(periodMonth) && periodMonth >= 1 && periodMonth <= 12 && Number.isFinite(periodYear)) {
-          const key = `${userKey}|${periodYear}-${String(periodMonth).padStart(2, '0')}`
-          repeatedKeyCounts.set(key, (repeatedKeyCounts.get(key) ?? 0) + 1)
-        }
-      }
 
       const statusKey = String(row.status ?? '').trim().toUpperCase()
       const isClose = row.closedAt != null || statusKey === 'CLOSE' || statusKey === 'CLOSED'
@@ -662,6 +669,41 @@ export async function GET(request: Request) {
       const limitMs = limitDays * 24 * 60 * 60 * 1000
       if (Number.isFinite(openedAtMs) && endMs - openedAtMs > limitMs) {
         overdue += 1
+      }
+    }
+
+    // Kunci berulang "<user>|<YYYY-MM>": dihitung dari tiket trouble (non-preventive)
+    // yang DIBUKA pada bulan yang sama. Non-teknisi dibatasi bulan terpilih; teknisi
+    // lintas bulan (tanpa filter bulan), agar penanda berulang tetap per bulan buka.
+    const repeatedKeyCounts = new Map<string, number>()
+    {
+      const repWhere: string[] = [
+        `COALESCE(NULLIF(TRIM(UPPER("category")), ''), 'TT') <> 'PV'`,
+        `COALESCE(NULLIF(TRIM(UPPER("type")), ''), '') <> 'PREVENTIVE'`,
+        `COALESCE(TRIM("user"), '') <> ''`,
+        `"periodMonth" IS NOT NULL`,
+        `"periodYear" IS NOT NULL`,
+      ]
+      const repParams: unknown[] = []
+      if (!isTechnicianRole(roleUpper)) {
+        repParams.push(month)
+        repWhere.push(`"periodMonth" = $${repParams.length}`)
+        repParams.push(year)
+        repWhere.push(`"periodYear" = $${repParams.length}`)
+      }
+      const repRows = await prisma.$queryRawUnsafe<
+        Array<{ user: string | null; periodMonth: number | null; periodYear: number | null }>
+      >(
+        `SELECT "user", "periodMonth", "periodYear" FROM "TroubleTicket" WHERE ${repWhere.join(' AND ')};`,
+        ...repParams
+      ).catch(() => [])
+      for (const r of repRows) {
+        const userKey = String(r.user ?? '').trim().toLowerCase()
+        const periodMonth = Math.trunc(Number(r.periodMonth))
+        const periodYear = Math.trunc(Number(r.periodYear))
+        if (!userKey || !(periodMonth >= 1 && periodMonth <= 12) || !Number.isFinite(periodYear)) continue
+        const key = `${userKey}|${periodYear}-${String(periodMonth).padStart(2, '0')}`
+        repeatedKeyCounts.set(key, (repeatedKeyCounts.get(key) ?? 0) + 1)
       }
     }
 
