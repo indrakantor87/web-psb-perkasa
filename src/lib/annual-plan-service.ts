@@ -1265,14 +1265,18 @@ async function countByMonth(
   return rows.map((row) => ({ month: Number(row.month), count: Number(row.count) }))
 }
 
-/** Total konten digital yang diposting per bulan (poster + video). */
+/**
+ * Total konten digital yang diposting per bulan (poster + video), dari laporan
+ * harian Digital Creator (`digital_creator_reports`). Kolom `date` bertipe DATE,
+ * jadi diekstrak langsung tanpa konversi zona waktu.
+ */
 async function countDigitalContentByMonth(year: number): Promise<Array<{ month: number; count: number }>> {
   const rows = await prisma.$queryRawUnsafe<Array<{ month: number; count: number }>>(
-    `SELECT EXTRACT(MONTH FROM ("date" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta'))::int AS month,
+    `SELECT EXTRACT(MONTH FROM "date")::int AS month,
             COALESCE(SUM(COALESCE("posterPosting", 0) + COALESCE("videoPosting", 0)), 0)::int AS count
        FROM "digital_creator_reports"
       WHERE "date" IS NOT NULL
-        AND EXTRACT(YEAR FROM ("date" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')) = $1
+        AND EXTRACT(YEAR FROM "date") = $1
       GROUP BY 1
       ORDER BY 1`,
     year
